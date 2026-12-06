@@ -17,35 +17,42 @@ $ErrorActionPreference = "Stop"
 
 $env:PATH = "$env:USERPROFILE\.cargo\bin;$env:PATH"
 $root = $PSScriptRoot
-$sdkVenv = "D:\.AI-Lab\Anti-gravity\cmf-watch-sdk\.venv\Scripts"
-$python = Join-Path $sdkVenv "python.exe"
-$wp2apps = Join-Path $sdkVenv "wp2apps.exe"
-$objcopy = "C:\Users\HP\.rustup\toolchains\stable-x86_64-pc-windows-msvc\lib\rustlib\x86_64-pc-windows-msvc\bin\llvm-objcopy.exe"
-$assetsOut = "D:\.AI-Lab\CMF-APP\cadrin\app\src\main\assets\watch-apps"
+$repoRoot = Split-Path -Parent $root
+$cadrinPack = Join-Path $repoRoot "tools\cadrin-pack\cadrin_pack.py"
+$python = "python"
+$rustcSysroot = (& rustc --print sysroot).Trim()
+$objcopy = Get-ChildItem -Path (Join-Path $rustcSysroot "lib\rustlib") -Recurse -Filter "llvm-objcopy.exe" |
+    Select-Object -First 1 -ExpandProperty FullName
+if (-not $objcopy) {
+    throw "llvm-objcopy.exe not found under rustc sysroot ($rustcSysroot). Run: rustup component add llvm-tools"
+}
+
+$assetsOut = Join-Path $repoRoot "app\src\main\assets\watch-apps"
 $iconsDir = Join-Path $root "target\icons"
 
 New-Item -ItemType Directory -Force -Path $assetsOut | Out-Null
 New-Item -ItemType Directory -Force -Path $iconsDir | Out-Null
 
-# Clean up removed watch apps
+# Clean up legacy watch apps
 foreach ($legacy in @("pulse-reply.wp2app", "deck-control.wp2app")) {
     $p = Join-Path $assetsOut $legacy
     if (Test-Path $p) { Remove-Item -Force $p }
 }
 
-# 1. Generate official 96x96 PNG icons, dot-matrix bitmaps, and QR bitmaps
+# 1. Generate 96x96 PNG icons, dot-matrix bitmaps, and QR bitmaps, then run cadrin-pack bitmaps
 & $python (Join-Path $root "gen_icons.py") $iconsDir
+if ($LASTEXITCODE -ne 0) { throw "gen_icons.py failed" }
 & $python (Join-Path $root "gen_dot_bitmaps.py")
+if ($LASTEXITCODE -ne 0) { throw "gen_dot_bitmaps.py failed" }
 & $python (Join-Path $root "gen_qr_bitmaps.py")
-& $python -m wp2apps.bitmaps (Join-Path $root "whatsapp")
-& $python -m wp2apps.bitmaps (Join-Path $root "telegram")
-& $python -m wp2apps.bitmaps (Join-Path $root "atmos-dial")
-& $python -m wp2apps.bitmaps (Join-Path $root "vector-nav")
-& $python -m wp2apps.bitmaps (Join-Path $root "gemini")
-& $python -m wp2apps.bitmaps (Join-Path $root "chatgpt")
-& $python -m wp2apps.bitmaps (Join-Path $root "claude")
+if ($LASTEXITCODE -ne 0) { throw "gen_qr_bitmaps.py failed" }
 
-# Clean human display names for the .wp2app headers (shown directly on CMF Watch Pro 2)
+foreach ($bmpApp in @("whatsapp", "telegram", "atmos-dial", "vector-nav", "gemini", "chatgpt", "claude")) {
+    & $python $cadrinPack bitmaps (Join-Path $root $bmpApp)
+    if ($LASTEXITCODE -ne 0) { throw "cadrin-pack bitmaps failed for $bmpApp" }
+}
+
+# Clean display names for the .wp2app headers shown on CMF Watch Pro 2
 $appSpecs = @{
     "flash-vault"  = @{ name = "Flash Vault";  version = "106" }
     "vector-nav"   = @{ name = "Vector Nav";   version = "124" }
@@ -68,10 +75,11 @@ try {
 
         $png = Join-Path $iconsDir "$app.png"
         $wp2icon = Join-Path $iconsDir "$app.wp2icon"
-        & $python -m wp2apps.icon $png $wp2icon
+        & $python $cadrinPack icon $png $wp2icon
+        if ($LASTEXITCODE -ne 0) { throw "cadrin-pack icon failed for $app" }
 
         $env:WP2_ICON = $wp2icon
-        Write-Host "=== Building $app ('$($spec.name)' v$($spec.version)) ==="
+        Write-Host "=== Building $app ('$($spec.name)' v$($spec.version)) with cadrin-sdk ==="
         & cargo build --release -p $app
         if ($LASTEXITCODE -ne 0) { throw "cargo build failed for $app" }
 
@@ -83,11 +91,11 @@ try {
         if ($LASTEXITCODE -ne 0) { throw "llvm-objcopy failed for $app" }
 
         if (Test-Path $outPkg) { Remove-Item -Force $outPkg }
-        & $wp2apps pack $bin --elf $elf --name $spec.name --version $spec.version --output $outPkg
-        if ($LASTEXITCODE -ne 0) { throw "wp2apps pack failed for $app" }
+        & $python $cadrinPack pack $bin --elf $elf --name $spec.name --version $spec.version -o $outPkg
+        if ($LASTEXITCODE -ne 0) { throw "cadrin-pack pack failed for $app" }
 
-        $size = (Get-Item $outPkg).Length
-        Write-Host "OK: $outPkg ($size bytes / $([math]::Ceiling($size / 1024)) KB)"
+        & $python $cadrinPack inspect $outPkg
+        if ($LASTEXITCODE -ne 0) { throw "cadrin-pack inspect failed for $app" }
     }
 } finally {
     Pop-Location

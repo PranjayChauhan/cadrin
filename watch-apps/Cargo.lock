@@ -6,102 +6,97 @@ version = 4
 name = "atmos-dial"
 version = "1.0.3"
 dependencies = [
- "cmf-wp2-app",
- "cmf-wp2-ui",
+ "cadrin-app",
+ "cadrin-ui",
+]
+
+[[package]]
+name = "cadrin-app"
+version = "0.1.0"
+
+[[package]]
+name = "cadrin-ui"
+version = "0.1.0"
+dependencies = [
+ "cadrin-app",
 ]
 
 [[package]]
 name = "chatgpt"
 version = "1.0.1"
 dependencies = [
- "cmf-wp2-app",
- "cmf-wp2-ui",
+ "cadrin-app",
+ "cadrin-ui",
 ]
 
 [[package]]
 name = "claude"
 version = "1.0.1"
 dependencies = [
- "cmf-wp2-app",
- "cmf-wp2-ui",
-]
-
-[[package]]
-name = "cmf-wp2-app"
-version = "0.1.0"
-
-[[package]]
-name = "cmf-wp2-ui"
-version = "0.1.0"
-dependencies = [
- "cmf-wp2-app",
- "wp2-core",
+ "cadrin-app",
+ "cadrin-ui",
 ]
 
 [[package]]
 name = "flash-vault"
 version = "1.0.1"
 dependencies = [
- "cmf-wp2-app",
- "cmf-wp2-ui",
+ "cadrin-app",
+ "cadrin-ui",
 ]
 
 [[package]]
 name = "gemini"
 version = "1.0.1"
 dependencies = [
- "cmf-wp2-app",
- "cmf-wp2-ui",
+ "cadrin-app",
+ "cadrin-ui",
 ]
 
 [[package]]
 name = "orbit-dodge"
 version = "1.0.1"
 dependencies = [
- "cmf-wp2-app",
- "cmf-wp2-ui",
+ "cadrin-app",
+ "cadrin-ui",
 ]
 
 [[package]]
 name = "pulse-grid"
 version = "1.0.1"
 dependencies = [
- "cmf-wp2-app",
- "cmf-wp2-ui",
+ "cadrin-app",
+ "cadrin-ui",
 ]
 
 [[package]]
 name = "raster-pong"
 version = "1.0.4"
 dependencies = [
- "cmf-wp2-app",
- "cmf-wp2-ui",
+ "cadrin-app",
+ "cadrin-ui",
 ]
 
 [[package]]
 name = "telegram"
 version = "1.1.1"
 dependencies = [
- "cmf-wp2-app",
- "cmf-wp2-ui",
+ "cadrin-app",
+ "cadrin-ui",
 ]
 
 [[package]]
 name = "vector-nav"
 version = "1.2.0"
 dependencies = [
- "cmf-wp2-app",
- "cmf-wp2-ui",
+ "cadrin-app",
+ "cadrin-ui",
 ]
 
 [[package]]
 name = "whatsapp"
 version = "1.1.1"
 dependencies = [
- "cmf-wp2-app",
- "cmf-wp2-ui",
+ "cadrin-app",
+ "cadrin-ui",
 ]
-
-[[package]]
-name = "wp2-core"
-version = "0.1.0"

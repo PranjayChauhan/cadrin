@@ -7,15 +7,15 @@ fn main() {}
 
 #[cfg(target_os = "none")]
 mod device {
-    use cmf_wp2_app::lv::*;
-    use cmf_wp2_app::stock;
-    use cmf_wp2_app::{Api, BUTTON, CROWN, PAUSE, RESUME, TOUCH_DOWN};
-    use cmf_wp2_ui::haptic::{DONE, DOUBLE, Motor, TICK};
+    use cadrin_app::lv::*;
+    use cadrin_app::stock;
+    use cadrin_app::{Api, BUTTON, CROWN, PAUSE, RESUME, TOUCH_DOWN};
+    use cadrin_ui::haptic::{DONE, DOUBLE, Motor, TICK};
     use core::fmt::{self, Write};
 
-    cmf_wp2_app::entry!(main);
-    cmf_wp2_app::app_icon!();
-    cmf_wp2_app::app_features!(cmf_wp2_app::WIDGET | cmf_wp2_app::PAGE);
+    cadrin_app::entry!(main);
+    cadrin_app::app_icon!();
+    cadrin_app::app_features!(cadrin_app::WIDGET | cadrin_app::PAGE);
 
     const SMALL_FONT: u8 = 1;
     const HERO_FONT: u8 = 2;

@@ -1,0 +1,6 @@
+[package]
+name = "cadrin-app"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Standalone no_std Rust SDK for Cadrin CMF Watch Pro 2 native applications"

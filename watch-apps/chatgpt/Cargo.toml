@@ -5,8 +5,8 @@ edition = "2024"
 license = "MIT"
 
 [dependencies]
-cmf-wp2-app = { path = "../../../../Anti-gravity/cmf-watch-sdk/sdk/cmf-wp2-app" }
-cmf-wp2-ui = { path = "../../../../Anti-gravity/cmf-watch-sdk/sdk/cmf-wp2-ui" }
+cadrin-app = { path = "../../watch-sdk/cadrin-app" }
+cadrin-ui = { path = "../../watch-sdk/cadrin-ui" }
 
 [[bin]]
 name = "chatgpt"

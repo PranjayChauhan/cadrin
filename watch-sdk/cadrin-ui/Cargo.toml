@@ -1,0 +1,9 @@
+[package]
+name = "cadrin-ui"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Tactile haptic patterns and Nothing OS OLED tokens for Cadrin watch apps"
+
+[dependencies]
+cadrin-app = { path = "../cadrin-app" }

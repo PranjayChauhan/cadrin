@@ -90,6 +90,9 @@ cadrin/
 │   ├── mirror/              # Control Room & watch storage analyzer
 │   ├── onboarding/          # First-run BLE watch linking flow
 │   └── store/               # Curated watch app store & live circular OLED previews
+├── watch-sdk/               # Standalone no_std Rust SDK (cadrin-app + cadrin-ui, zero external SDK deps)
+├── tools/
+│   └── cadrin-pack/         # Standalone Python stdlib icon/bitmap/WP2A binary packager & inspector
 ├── watch-apps/              # Rust no_std workspace for all 11 Cadrin watch apps + icon/QR generators
 ├── benchmark/               # Android micro/macro benchmark module
 └── docs/assets/             # Cadrin Dot Dial app logo & 12 watch app icons
@@ -110,8 +113,8 @@ adb install -r app-release.apk
 .\gradlew.bat :core:protocol:test :feature:ai:testDebugUnitTest :feature:store:testDebugUnitTest :feature:essentials:testDebugUnitTest :feature:mirror:testDebugUnitTest :app:assembleRelease
 ```
 
-### 3. Rebuild All Rust `.wp2app` Watch Binaries
-Requires `rustup target add thumbv8m.main-none-eabi` and sibling `cmf-watch-sdk` / `cmf-watch-utils` repositories:
+### 3. Rebuild All Rust `.wp2app` Watch Binaries (100% Standalone)
+Requires only `rustup target add thumbv7em-none-eabi`, `rustup component add llvm-tools`, and Python 3 + Pillow — **zero external FMC repos needed**:
 ```powershell
 Set-Location watch-apps
 .\build-watch-apps.ps1

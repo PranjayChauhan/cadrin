@@ -8,16 +8,16 @@ fn main() {}
 
 #[cfg(target_os = "none")]
 mod device {
-    use cmf_wp2_app::lv::*;
-    use cmf_wp2_app::stock;
-    use cmf_wp2_app::{Api, BUTTON, LV, MESSAGE, MSG_MAX, PAUSE, RESUME};
-    use cmf_wp2_ui::haptic::{DONE, Motor, TICK};
+    use cadrin_app::lv::*;
+    use cadrin_app::stock;
+    use cadrin_app::{Api, BUTTON, LV, MESSAGE, MSG_MAX, PAUSE, RESUME};
+    use cadrin_ui::haptic::{DONE, Motor, TICK};
     use core::fmt::{self, Write};
 
-    cmf_wp2_app::entry!(main);
-    cmf_wp2_app::app_icon!();
-    cmf_wp2_app::bitmaps!();
-    cmf_wp2_app::app_features!(cmf_wp2_app::WIDGET | cmf_wp2_app::PAGE);
+    cadrin_app::entry!(main);
+    cadrin_app::app_icon!();
+    cadrin_app::bitmaps!();
+    cadrin_app::app_features!(cadrin_app::WIDGET | cadrin_app::PAGE);
 
     use bitmaps::{CLOUD, MOON, RAIN, SUN};
 
