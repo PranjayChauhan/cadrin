@@ -568,6 +568,91 @@ class WatchLinkManager @Inject constructor(
         }
     }
 
+    /**
+     * Returns the header image CRC32 of the bundled `watch-os/cadrin-loader.wp2app` so the UI
+     * can automatically detect whether Cadrin Watch OS is already running on the linked watch.
+     */
+    fun bundledCadrinLoaderCrc(): Long? = runCatching {
+        context.assets.open(CADRIN_LOADER_ASSET).use { stream ->
+            val header = ByteArray(64)
+            val read = stream.read(header)
+            if (read == 64) LoaderInspector.parsePackageHeader(header)?.imageCrc else null
+        }
+    }.getOrNull()
+
+    /**
+     * Installs Cadrin's standalone Nothing OS watch launcher & runtime (`cadrin-loader.wp2app`,
+     * `kind = 1`) directly into `LOADER_SLOT` (0xFF) over BLE, replacing the FMC launcher on-watch.
+     */
+    suspend fun installCadrinLoader(
+        onProgress: (Float) -> Unit,
+    ): InstallAppResult {
+        val current = _connectionState.value as? ConnectionState.Connected
+            ?: return InstallAppResult.Failed("Connect your CMF Watch first.")
+        val loader = current.loader
+            ?: return InstallAppResult.Failed("Watch loader stub not detected. Tap Refresh and retry.")
+
+        val pkgBytes = withContext(Dispatchers.IO) {
+            runCatching { context.assets.open(CADRIN_LOADER_ASSET).use { it.readBytes() } }
+        }.getOrElse { err ->
+            return InstallAppResult.Failed("Could not read bundled Cadrin OS loader (${err.message ?: "I/O error"})")
+        }
+        val parsed = LoaderInspector.parsePackageHeader(pkgBytes)
+            ?: return InstallAppResult.Failed("Bundled Cadrin OS loader header is invalid.")
+
+        if (current.isDemoMode) {
+            val steps = 8
+            for (step in 1..steps) {
+                delay(70L)
+                onProgress(step / steps.toFloat())
+            }
+            _connectionState.value = current.copy(loader = loader.copy(loaderCrc = parsed.imageCrc))
+            return InstallAppResult.Installed(
+                slot = LoaderInspector.LOADER_SLOT,
+                note = "Cadrin Watch OS v${parsed.versionCode} installed (Demo Mode)",
+            )
+        }
+
+        val session = activeSession
+            ?: return InstallAppResult.Failed("DISCONNECTED — BLE channel session is not active.")
+        if (!installInProgress.compareAndSet(false, true)) {
+            return InstallAppResult.Failed("BUSY — Another watch install is already in progress.")
+        }
+
+        return try {
+            android.util.Log.i(
+                BLE_INSTALL_TAG,
+                "Installing Cadrin Watch OS loader (${pkgBytes.size} B, v${parsed.versionCode}, crc=0x%08X)".format(parsed.imageCrc),
+            )
+            val installed = AppPackageInstaller.install(
+                session = session,
+                pkg = pkgBytes,
+                onLog = { msg -> android.util.Log.i(BLE_INSTALL_TAG, msg) },
+                onProgress = { pct -> onProgress((pct * 0.96f).coerceIn(0.02f, 0.96f)) },
+            )
+            delay(200L)
+            val refreshed = runCatching { LoaderInspector.inspect(session) }.getOrNull()
+            val resolved = refreshed ?: loader.copy(loaderCrc = parsed.imageCrc)
+            val latest = _connectionState.value as? ConnectionState.Connected ?: current
+            _connectionState.value = latest.copy(loader = resolved)
+            onProgress(1f)
+            InstallAppResult.Installed(
+                slot = installed.slot,
+                note = "Cadrin Watch OS (${installed.transmittedBytes / 1024} KB) flashed — open Apps on your watch",
+            )
+        } catch (e: InstallException) {
+            InstallAppResult.Failed(e.message ?: e.errorCode)
+        } catch (e: ProtocolException) {
+            InstallAppResult.Failed("PROTOCOL — ${e.message ?: "Watch refused command"}")
+        } catch (e: GattException) {
+            InstallAppResult.Failed("GATT_${e.status ?: "ERR"} — ${e.message ?: "BLE write failed"}")
+        } catch (err: Throwable) {
+            InstallAppResult.Failed("ERROR — ${err.message ?: "BLE transfer interrupted"}")
+        } finally {
+            installInProgress.set(false)
+        }
+    }
+
     fun sendMirrorInput(event: WatchInputEvent) {
         val current = _connectionState.value as? ConnectionState.Connected ?: return
         if (current.isDemoMode) return
@@ -900,5 +985,6 @@ class WatchLinkManager @Inject constructor(
         const val DEMO_WATCH_ID_HASH = "demo-watch-pro-2"
         private const val KEEP_ALIVE_INTERVAL_MS = 30_000L
         private const val BLE_INSTALL_TAG = "[BLE_INSTALL]"
+        private const val CADRIN_LOADER_ASSET = "watch-os/cadrin-loader.wp2app"
     }
 }

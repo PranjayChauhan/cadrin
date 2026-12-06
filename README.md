@@ -90,6 +90,7 @@ cadrin/
 │   ├── mirror/              # Control Room & watch storage analyzer
 │   ├── onboarding/          # First-run BLE watch linking flow
 │   └── store/               # Curated watch app store & live circular OLED previews
+├── watch-os/                # Standalone Cadrin Watch OS (cadrin-core, cadrin-loader, cadrin-stub + Dot Dial icon)
 ├── watch-sdk/               # Standalone no_std Rust SDK (cadrin-app + cadrin-ui, zero external SDK deps)
 ├── tools/
 │   └── cadrin-pack/         # Standalone Python stdlib icon/bitmap/WP2A binary packager & inspector

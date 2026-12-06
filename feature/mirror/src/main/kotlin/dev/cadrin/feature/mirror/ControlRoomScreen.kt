@@ -181,6 +181,65 @@ fun ControlRoomScreen(
             }
         }
 
+        // Cadrin Watch OS Loader Card — 1-tap BLE replacement for FMC's on-watch launcher
+        if (conn is ConnectionState.Connected && conn.loader != null) {
+            InstrumentCard(
+                indexLabel = "OS",
+                title = "Cadrin Watch OS",
+                trailing = {
+                    TelemetryChip(
+                        text = when {
+                            state.isInstallingWatchOs -> "${(state.watchOsInstallProgress * 100).toInt()}%"
+                            state.isCadrinOsActive -> "CADRIN ACTIVE"
+                            else -> "FMC DETECTED"
+                        },
+                        status = when {
+                            state.isInstallingWatchOs -> TelemetryStatus.ACTIVE
+                            state.isCadrinOsActive -> TelemetryStatus.ONLINE
+                            else -> TelemetryStatus.ACTIVE
+                        },
+                    )
+                },
+            ) {
+                Text(
+                    text = if (state.isCadrinOsActive) {
+                        "Your watch is running Cadrin Watch OS (Nothing OLED launcher + ABI 1.3 runtime). Zero FMC runtime code active."
+                    } else {
+                        "Replace FMC's on-watch launcher with Cadrin Watch OS (61 KB over BLE, pure #000000 OLED UI, Signal Red dot header). Close any open app on your watch first."
+                    },
+                    style = typography.bodyCompact,
+                    color = colors.inkSecondary,
+                )
+
+                if (state.isInstallingWatchOs) {
+                    EngravedMeter(fraction = state.watchOsInstallProgress, segments = 20)
+                }
+
+                TactileActionButton(
+                    label = when {
+                        state.isInstallingWatchOs -> "Flashing Cadrin OS (${(state.watchOsInstallProgress * 100).toInt()}%)…"
+                        state.isCadrinOsActive -> "Re-flash Cadrin Watch OS"
+                        else -> "Install Cadrin Watch OS"
+                    },
+                    onClick = {
+                        haptics?.lockInChord()
+                        viewModel.installCadrinWatchOs()
+                    },
+                    busy = state.isInstallingWatchOs,
+                    enabled = !state.isInstallingWatchOs && !state.isMutatingStorage,
+                    tone = if (state.isCadrinOsActive) TactileButtonTone.MONOCHROME else TactileButtonTone.SIGNAL,
+                )
+
+                state.watchOsStatusMessage?.let { msg ->
+                    Text(
+                        text = msg,
+                        style = typography.bodyCompact,
+                        color = if (msg.startsWith("Failed")) colors.statusError else colors.statusOk,
+                    )
+                }
+            }
+        }
+
         // Installed Watch Apps Card (placed directly under the bezel + presets for immediate visibility)
         val storage = state.storageBreakdown
         InstrumentCard(

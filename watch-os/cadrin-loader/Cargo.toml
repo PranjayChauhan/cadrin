@@ -1,0 +1,17 @@
+[package]
+name = "cadrin-loader"
+description = "Relocatable NAND loader: view 0xF0 with a framebuffer and the installed-apps menu"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[features]
+# build for the Watch 3 Pro (jx402_08 1.0.1.77): src/plat.rs. A feature of this crate only, never of wp2-core
+wp3 = []
+
+[dependencies]
+cadrin-core = { path = "../cadrin-core" }
+
+[[bin]]
+name = "cadrin-loader"
+bench = false

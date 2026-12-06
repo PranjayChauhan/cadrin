@@ -160,6 +160,19 @@ pub enum Prop {
     FlexTrackPlace = 116,
 }
 
+impl Prop {
+    pub const ALL: [Prop; 42] = {
+        use Prop::*;
+        [
+            Width, Height, MaxHeight, X, Y, Align, Layout, Radius, PadTop, PadBottom, PadLeft, PadRight, PadRow,
+            PadColumn, BaseDir, BgColor, BgOpa, BgGradColor, BorderColor, BorderWidth, OutlineWidth, OutlineColor,
+            OutlineOpa, ImgOpa, ImgRecolor, ImgRecolorOpa, ArcWidth, ArcRounded, ArcColor, ArcOpa, TextColor, TextOpa,
+            TextFont, TextLineSpace, TextAlign, Opa, TranslateX, TranslateY, FlexFlow, FlexMainPlace, FlexCrossPlace,
+            FlexTrackPlace,
+        ]
+    };
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
 pub enum StockFont {

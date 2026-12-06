@@ -31,7 +31,9 @@ PKG_HEADER_SIZE = PKG_HEADER.size
 PKG_MAGIC = b"WP2A"
 PKG_ABI = 1
 PKG_KIND_APP = 0
+PKG_KIND_LOADER = 1
 PKG_APP_MAX_BYTES = 0x20000  # 128 KiB
+PKG_LOADER_MAX_BYTES = 0x20000  # 128 KiB (stub >= 11; <= 64 KiB on older stubs)
 PKG_NAME_MAX_BYTES = 23
 
 # ELF constants (ARM EABI)
@@ -332,17 +334,21 @@ def read_elf_abi_minor(image: bytes, elf: bytes) -> int:
     return 0
 
 
-def pack_wp2app(image: bytes, elf: bytes, name: str, version: int) -> bytes:
+def pack_wp2app(image: bytes, elf: bytes, name: str, version: int, kind: int = PKG_KIND_APP) -> bytes:
     encoded_name = name.encode("utf-8")
     if not (1 <= len(encoded_name) <= PKG_NAME_MAX_BYTES):
         raise ValueError(f"Display name must be 1..{PKG_NAME_MAX_BYTES} UTF-8 bytes")
-    if len(image) > PKG_APP_MAX_BYTES:
-        raise ValueError(f"App image is {len(image)} B, exceeding {PKG_APP_MAX_BYTES} B limit")
+    if kind not in (PKG_KIND_APP, PKG_KIND_LOADER):
+        raise ValueError(f"Unsupported package kind {kind}")
+    limit = PKG_APP_MAX_BYTES if kind == PKG_KIND_APP else PKG_LOADER_MAX_BYTES
+    if len(image) > limit:
+        raise ValueError(f"Image is {len(image)} B, exceeding {limit} B limit")
 
     entry = verify_elf_entry(image, elf)
     relocs = extract_elf_relocations(elf)
-    abi_minor = read_elf_abi_minor(image, elf)
-    validate_icon_in_image(image)
+    abi_minor = read_elf_abi_minor(image, elf) if kind == PKG_KIND_APP else 0
+    if kind == PKG_KIND_APP:
+        validate_icon_in_image(image)
 
     prev = -1
     for off in relocs:
@@ -355,7 +361,7 @@ def pack_wp2app(image: bytes, elf: bytes, name: str, version: int) -> bytes:
     pre_header = PKG_HEADER.pack(
         PKG_MAGIC,
         PKG_ABI,
-        PKG_KIND_APP,
+        kind,
         abi_minor,
         encoded_name,
         version,
@@ -370,7 +376,7 @@ def pack_wp2app(image: bytes, elf: bytes, name: str, version: int) -> bytes:
     header = PKG_HEADER.pack(
         PKG_MAGIC,
         PKG_ABI,
-        PKG_KIND_APP,
+        kind,
         abi_minor,
         encoded_name,
         version,
@@ -443,6 +449,7 @@ def main(argv: list[str] | None = None) -> int:
     p_pack.add_argument("--elf", type=Path, required=True)
     p_pack.add_argument("--name", required=True)
     p_pack.add_argument("--version", type=int, required=True)
+    p_pack.add_argument("--kind", choices=["app", "loader"], default="app")
     p_pack.add_argument("-o", "--output", type=Path, required=True)
 
     p_insp = sub.add_parser("inspect", help="Validate and inspect a .wp2app binary")
@@ -457,15 +464,17 @@ def main(argv: list[str] | None = None) -> int:
             out, count = generate_bitmaps_rs(args.crate)
             print(f"{out}: {count} bitmap(s)")
         elif args.cmd == "pack":
-            pkg = pack_wp2app(args.image.read_bytes(), args.elf.read_bytes(), args.name, args.version)
+            kind_code = PKG_KIND_LOADER if args.kind == "loader" else PKG_KIND_APP
+            pkg = pack_wp2app(args.image.read_bytes(), args.elf.read_bytes(), args.name, args.version, kind=kind_code)
             args.output.parent.mkdir(parents=True, exist_ok=True)
             args.output.write_bytes(pkg)
-            print(f"Packed {args.output.name}: {len(pkg)} bytes ('{args.name}' v{args.version})")
+            print(f"Packed {args.output.name}: {len(pkg)} bytes ('{args.name}' v{args.version}, kind={args.kind})")
         elif args.cmd == "inspect":
             info = inspect_wp2app(args.package.read_bytes())
             feats = ",".join(info.features) if info.features else "none"
+            kind_str = "loader" if info.kind == PKG_KIND_LOADER else "app"
             print(
-                f"{args.package.name}: name='{info.name}' v{info.version} ABI {info.abi}.{info.abi_minor} "
+                f"{args.package.name}: kind={kind_str} name='{info.name}' v{info.version} ABI {info.abi}.{info.abi_minor} "
                 f"image={info.image_size}B entry=0x{info.entry:x} relocs={info.reloc_count} "
                 f"icon={info.has_icon} features=[{feats}] OK"
             )

@@ -45,6 +45,7 @@ pub const PAGE: u8 = 2;
 pub const MSG_MAX: usize = 128;
 /// Maximum persisted app blob size in bytes (`Api::save` / `Api::load`).
 pub const STORE_MAX: usize = 4096;
+pub const GPS_FIX_LEN: usize = 20;
 
 const WIDGET_BATCH: usize = 4 + 64;
 const WIDGET_V2_MAX: usize = 128;
@@ -345,6 +346,29 @@ fn copy_utf8_nul(out: &mut [u8], s: &str) {
         n -= 1;
     }
     out[..n].copy_from_slice(&s.as_bytes()[..n]);
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Column<'a> {
+    pub caption: &'a str,
+    pub icon: Option<u8>,
+    pub value: &'a str,
+}
+
+#[doc(hidden)]
+pub fn columns_record(columns: &[Column]) -> Option<([u8; WIDGET_V2_MAX], usize)> {
+    if columns.is_empty() || columns.len() > 4 || columns.iter().any(|c| c.icon.is_some_and(|i| i > 15)) {
+        return None;
+    }
+    let mut out = [0u8; WIDGET_V2_MAX];
+    out[..3].copy_from_slice(&[0xFF, 1, columns.len() as u8]);
+    for (i, c) in columns.iter().enumerate() {
+        let at = 3 + 21 * i;
+        copy_utf8_nul(&mut out[at..at + 10], c.caption);
+        out[at + 10] = c.icon.unwrap_or(0xFF);
+        copy_utf8_nul(&mut out[at + 11..at + 21], c.value);
+    }
+    Some((out, 3 + 21 * columns.len()))
 }
 
 #[doc(hidden)]

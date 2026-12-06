@@ -1,0 +1,9 @@
+[package]
+name = "cadrin-core"
+description = "Shared no_std core runtime for Cadrin Watch OS stub and loader"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dev-dependencies]
+cadrin-app = { path = "../../watch-sdk/cadrin-app" }

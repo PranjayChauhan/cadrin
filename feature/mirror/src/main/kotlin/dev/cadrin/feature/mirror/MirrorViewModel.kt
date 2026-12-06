@@ -3,6 +3,7 @@ package dev.cadrin.feature.mirror
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.cadrin.core.ble.InstallAppResult
 import dev.cadrin.core.ble.WatchLinkManager
 import dev.cadrin.core.data.WatchRepository
 import dev.cadrin.core.model.ConnectionState
@@ -31,6 +32,10 @@ data class MirrorUiState(
         null,
     ),
     val lastActionMessage: String? = null,
+    val isCadrinOsActive: Boolean = false,
+    val isInstallingWatchOs: Boolean = false,
+    val watchOsInstallProgress: Float = 0f,
+    val watchOsStatusMessage: String? = null,
     val themeMode: String = "DARK",
     val dynamicColorOptIn: Boolean = false,
 )
@@ -45,6 +50,10 @@ class MirrorViewModel @Inject constructor(
     private val showPixelGrid = MutableStateFlow(false)
     private val isMutatingStorage = MutableStateFlow(false)
     private val lastActionMessage = MutableStateFlow<String?>(null)
+    private val isInstallingWatchOs = MutableStateFlow(false)
+    private val watchOsInstallProgress = MutableStateFlow(0f)
+    private val watchOsStatusMessage = MutableStateFlow<String?>(null)
+    private val bundledCadrinLoaderCrc: Long? = linkManager.bundledCadrinLoaderCrc()
 
     init {
         viewModelScope.launch {
@@ -72,16 +81,28 @@ class MirrorViewModel @Inject constructor(
         ControlSnapshot(preset, grid, mutating, msg)
     }
 
+    private val watchOsState = combine(
+        isInstallingWatchOs,
+        watchOsInstallProgress,
+        watchOsStatusMessage,
+    ) { installing, progress, msg ->
+        Triple(installing, progress, msg)
+    }
+
     val uiState: StateFlow<MirrorUiState> = combine(
         linkManager.connectionState,
         repository.pairedWatches,
         mirrorControls,
         repository.settings,
-    ) { conn, paired, controls, settings ->
+        watchOsState,
+    ) { conn, paired, controls, settings, os ->
         val model = (conn as? ConnectionState.Connected)?.watch?.hardwareModel
             ?: paired.firstOrNull()?.hardwareModel
             ?: WatchHardwareModel.WATCH_PRO_2
         val loader = (conn as? ConnectionState.Connected)?.loader
+        val isCadrinActive = loader?.loaderCrc != null &&
+            bundledCadrinLoaderCrc != null &&
+            loader.loaderCrc == bundledCadrinLoaderCrc
         MirrorUiState(
             connectionState = conn,
             pairedWatches = paired,
@@ -90,6 +111,10 @@ class MirrorViewModel @Inject constructor(
             isMutatingStorage = controls.mutating,
             storageBreakdown = WatchStorageAnalyzer.analyze(model, loader),
             lastActionMessage = controls.message,
+            isCadrinOsActive = isCadrinActive,
+            isInstallingWatchOs = os.first,
+            watchOsInstallProgress = os.second,
+            watchOsStatusMessage = os.third,
             themeMode = settings.themeMode,
             dynamicColorOptIn = settings.dynamicColorOptIn,
         )
@@ -149,6 +174,26 @@ class MirrorViewModel @Inject constructor(
                 "Unable to clear unused slots."
             }
             isMutatingStorage.value = false
+        }
+    }
+
+    fun installCadrinWatchOs() {
+        if (isInstallingWatchOs.value) return
+        viewModelScope.launch {
+            isInstallingWatchOs.value = true
+            watchOsInstallProgress.value = 0.04f
+            watchOsStatusMessage.value = "Flashing Cadrin Watch OS (61 KB) over BLE…"
+            val result = linkManager.installCadrinLoader { pct ->
+                watchOsInstallProgress.value = pct.coerceIn(0.04f, 1f)
+            }
+            isInstallingWatchOs.value = false
+            watchOsStatusMessage.value = when (result) {
+                is InstallAppResult.Installed -> result.note
+                is InstallAppResult.Failed -> "Failed: ${result.reason}"
+            }
+            if (result !is InstallAppResult.Installed) {
+                watchOsInstallProgress.value = 0f
+            }
         }
     }
 
