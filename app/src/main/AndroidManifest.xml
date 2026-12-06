@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <application
+        android:name=".CadrinApplication"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:enableOnBackInvokedCallback="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Cadrin">
+
+        <profileable
+            android:shell="true"
+            tools:targetApi="q" />
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="cadrin" android:host="link" />
+                <data android:scheme="cadrin" android:host="wa" />
+                <data android:scheme="cadrin" android:host="tg" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="cadrin.dev" android:pathPrefix="/wa" />
+                <data android:scheme="https" android:host="cadrin.dev" android:pathPrefix="/tg" />
+                <data android:scheme="https" android:host="cadrin.dev" android:pathPrefix="/link" />
+                <data android:scheme="http" android:host="cadrin.dev" android:pathPrefix="/wa" />
+                <data android:scheme="http" android:host="cadrin.dev" android:pathPrefix="/tg" />
+                <data android:scheme="http" android:host="cadrin.dev" android:pathPrefix="/link" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

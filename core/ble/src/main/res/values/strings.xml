@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ble_channel_name">Watch Link</string>
+    <string name="ble_channel_description">Keeps the Bluetooth LE connection to your watch alive with minimal battery use.</string>
+    <string name="ble_notif_connected">Connected to %1$s</string>
+    <string name="ble_notif_reconnecting">Reconnecting to %1$s…</string>
+    <string name="ble_notif_connecting">Linking %1$s…</string>
+    <string name="ble_notif_idle">Watch link active</string>
+</resources>

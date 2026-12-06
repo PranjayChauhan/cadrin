@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!--
+        Google Play package visibility compliant:
+        Only queries the exact AI assistant packages supported by Cadrin's Phone AI Hub
+        and Android's speech recognizer. NEVER uses QUERY_ALL_PACKAGES.
+    -->
+    <queries>
+        <package android:name="com.google.android.apps.bard" />
+        <package android:name="com.openai.chatgpt" />
+        <package android:name="com.anthropic.claude" />
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+        </intent>
+    </queries>
+
+</manifest>

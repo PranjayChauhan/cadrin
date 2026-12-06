@@ -1,0 +1,13 @@
+[package]
+name = "flash-vault"
+version = "1.0.1"
+edition = "2024"
+license = "MIT"
+
+[dependencies]
+cmf-wp2-app = { path = "../../../../Anti-gravity/cmf-watch-sdk/sdk/cmf-wp2-app" }
+cmf-wp2-ui = { path = "../../../../Anti-gravity/cmf-watch-sdk/sdk/cmf-wp2-ui" }
+
+[[bin]]
+name = "flash-vault"
+bench = false
