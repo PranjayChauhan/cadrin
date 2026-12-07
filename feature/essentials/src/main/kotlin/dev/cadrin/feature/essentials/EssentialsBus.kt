@@ -108,6 +108,9 @@ class EssentialsBus @Inject constructor(
                             watchLinkManager.sendWatchAppFrames(listOf(NavNotificationParser.encodeWatchFrame(cur)))
                         }
                     }
+                    "nav_stop" -> {
+                        _navState.value = NavTurnState()
+                    }
                     "wx_ready", "wx_sync" -> {
                         watchLinkManager.sendWatchAppFrames(listOf(WeatherParser.encodeWatchFrame(_weatherState.value)))
                     }
@@ -226,6 +229,9 @@ class EssentialsBus @Inject constructor(
 
     internal fun onLiveNavCleared() {
         _navState.value = NavTurnState()
+        scope.launch {
+            watchLinkManager.sendWatchAppFrames(listOf("""{"t":"nav_clear"}""".toByteArray(Charsets.UTF_8)))
+        }
     }
 
     internal fun onQuickReplyPosted(

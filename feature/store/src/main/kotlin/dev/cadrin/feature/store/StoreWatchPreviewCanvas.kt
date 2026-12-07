@@ -282,23 +282,28 @@ fun StoreWatchPreviewCanvas(
                 }
 
                 WatchPreviewKind.TURN_BY_TURN -> Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
+                    horizontalAlignment = Alignment.Start,
                     verticalArrangement = Arrangement.spacedBy(spacing.xxs),
-                    modifier = Modifier.padding(top = spacing.xl + spacing.md, start = spacing.md, end = spacing.md),
+                    modifier = Modifier.padding(start = spacing.xxl + spacing.md, end = spacing.lg, bottom = spacing.lg),
                 ) {
                     Text(
-                        text = if (navState.active) navState.distanceLabel else "150 m",
+                        text = if (navState.active) navState.distanceLabel else "250 M",
                         style = typography.displaySection,
                         color = colors.bezelScreenInk,
                         maxLines = 1,
                     )
                     Text(
-                        text = if (navState.active) navState.instruction else "Turn right onto Market St",
-                        style = typography.labelEngraved,
-                        color = colors.bezelScreenInkSecondary,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
+                        text = if (navState.active) navState.instruction else "Turn right on High St.",
+                        style = typography.bodyCompact,
+                        color = colors.bezelScreenInk,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = if (navState.active) "${navState.etaLabel} · ${navState.distanceLabel}" else "9 min · 1.4 km",
+                        style = typography.labelEngraved,
+                        color = Color(0xFFFF4420),
+                        maxLines = 1,
                     )
                 }
 
@@ -448,38 +453,81 @@ private fun DrawScope.drawTurnByTurnPreview(
     recessed: Color,
     signal: Color,
 ) {
-    // Clean unboxed Nothing Watch OS geometric arrow + bottom signal dot (zero outer ring/box)
-    val cy = center.y - 78f * unit
-    val s = 44f * unit
-    when (maneuver) {
-        NavManeuver.LEFT, NavManeuver.SLIGHT_LEFT -> {
-            drawLine(ink, Offset(center.x + s * 0.4f, cy + s * 0.6f), Offset(center.x + s * 0.4f, cy - s * 0.2f), 11f * unit, StrokeCap.Round)
-            drawLine(ink, Offset(center.x + s * 0.4f, cy - s * 0.2f), Offset(center.x - s * 0.6f, cy - s * 0.2f), 11f * unit, StrokeCap.Round)
-            drawLine(signal, Offset(center.x - s * 0.2f, cy - s * 0.6f), Offset(center.x - s * 0.65f, cy - s * 0.2f), 11f * unit, StrokeCap.Round)
-            drawLine(signal, Offset(center.x - s * 0.2f, cy + s * 0.2f), Offset(center.x - s * 0.65f, cy - s * 0.2f), 11f * unit, StrokeCap.Round)
-        }
+    val orangeRed = Color(0xFFFF4420)
+    val arcR = 208f * unit
+    val arcTopLeft = Offset(center.x - arcR, center.y - arcR)
+    val arcSize = Size(arcR * 2f, arcR * 2f)
 
-        NavManeuver.ARRIVE -> {
-            drawCircle(color = signal, radius = 26f * unit, center = Offset(center.x, cy), style = Stroke(width = 10f * unit))
-            drawCircle(color = ink, radius = 9f * unit, center = Offset(center.x, cy))
-        }
+    // Subtle background bezel track (top clock gap kept clear)
+    drawArc(
+        color = Color(0xFF393939),
+        startAngle = 305f,
+        sweepAngle = 290f,
+        useCenter = false,
+        topLeft = arcTopLeft,
+        size = arcSize,
+        style = Stroke(width = 5f * unit, cap = StrokeCap.Round),
+    )
+    // Glowing orange-red progress arc
+    drawArc(
+        color = orangeRed,
+        startAngle = 305f,
+        sweepAngle = 228f,
+        useCenter = false,
+        topLeft = arcTopLeft,
+        size = arcSize,
+        style = Stroke(width = 7f * unit, cap = StrokeCap.Round),
+    )
 
-        else -> {
-            drawLine(ink, Offset(center.x - s * 0.4f, cy + s * 0.6f), Offset(center.x - s * 0.4f, cy - s * 0.2f), 11f * unit, StrokeCap.Round)
-            drawLine(ink, Offset(center.x - s * 0.4f, cy - s * 0.2f), Offset(center.x + s * 0.6f, cy - s * 0.2f), 11f * unit, StrokeCap.Round)
-            drawLine(signal, Offset(center.x + s * 0.2f, cy - s * 0.6f), Offset(center.x + s * 0.65f, cy - s * 0.2f), 11f * unit, StrokeCap.Round)
-            drawLine(signal, Offset(center.x + s * 0.2f, cy + s * 0.2f), Offset(center.x + s * 0.65f, cy - s * 0.2f), 11f * unit, StrokeCap.Round)
+    // Left column glowing dot-matrix turn arrow
+    val ax = center.x - 108f * unit
+    val ay = center.y - 68f * unit
+    val dotR = 3.2f * unit
+    val arrowPts = when (maneuver) {
+        NavManeuver.LEFT, NavManeuver.SLIGHT_LEFT -> listOf(
+            0f to 36f, 0f to 24f, 0f to 12f, 0f to 0f,
+            -12f to -4f, -24f to -4f, -36f to -4f,
+            -24f to -16f, -24f to 8f,
+        )
+        else -> listOf(
+            -16f to 36f, -16f to 24f, -16f to 12f, -16f to 0f,
+            -4f to -4f, 8f to -4f, 20f to -4f,
+            8f to -16f, 8f to 8f,
+        )
+    }
+    arrowPts.forEach { (dx, dy) ->
+        drawCircle(color = orangeRed.copy(alpha = 0.32f), radius = dotR * 1.9f, center = Offset(ax + dx * unit, ay + dy * unit))
+        drawCircle(color = orangeRed, radius = dotR, center = Offset(ax + dx * unit, ay + dy * unit))
+    }
+
+    // Winding dotted route trail with live glowing orange node
+    val trailPts = listOf(
+        -12f to 18f, -4f to 28f, 4f to 40f, -8f to 52f, -22f to 62f,
+        -10f to 74f, 4f to 84f, -8f to 96f,
+    )
+    val pulse = 0.72f + 0.28f * sin(phase * 2f * PI).toFloat()
+    trailPts.forEachIndexed { idx, (dx, dy) ->
+        val p = Offset(ax + dx * unit, ay + (34f + dy) * unit)
+        if (idx == 2) {
+            drawCircle(color = orangeRed.copy(alpha = 0.4f * pulse), radius = 8f * unit, center = p)
+            drawCircle(color = orangeRed, radius = 4f * unit, center = p)
+        } else {
+            drawCircle(color = Color(0xFF6E6E6E), radius = 2.2f * unit, center = p)
         }
     }
 
-    // Subtle bottom #292929 Sync pill preview & animated signal dot
-    val dotAlpha = 0.6f + 0.4f * sin(phase * 2f * PI).toFloat()
-    drawCircle(color = signal.copy(alpha = dotAlpha), radius = 6f * unit, center = Offset(center.x, center.y + 88f * unit))
+    // Bottom Signal Red STOP pill
     drawRoundRect(
-        color = recessed,
-        topLeft = Offset(center.x - 66f * unit, center.y + 122f * unit),
-        size = Size(132f * unit, 38f * unit),
-        cornerRadius = CornerRadius(19f * unit, 19f * unit),
+        color = Color(0xFFD71921),
+        topLeft = Offset(center.x - 74f * unit, center.y + 114f * unit),
+        size = Size(148f * unit, 44f * unit),
+        cornerRadius = CornerRadius(22f * unit, 22f * unit),
+    )
+    drawRoundRect(
+        color = ink,
+        topLeft = Offset(center.x - 36f * unit, center.y + 130f * unit),
+        size = Size(12f * unit, 12f * unit),
+        cornerRadius = CornerRadius(2f * unit, 2f * unit),
     )
 }
 

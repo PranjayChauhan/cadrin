@@ -47,7 +47,7 @@ if ($LASTEXITCODE -ne 0) { throw "gen_dot_bitmaps.py failed" }
 & $python (Join-Path $root "gen_qr_bitmaps.py")
 if ($LASTEXITCODE -ne 0) { throw "gen_qr_bitmaps.py failed" }
 
-foreach ($bmpApp in @("whatsapp", "telegram", "atmos-dial", "vector-nav", "gemini", "chatgpt", "claude")) {
+foreach ($bmpApp in @("whatsapp", "telegram", "atmos-dial", "gemini", "chatgpt", "claude")) {
     & $python $cadrinPack bitmaps (Join-Path $root $bmpApp)
     if ($LASTEXITCODE -ne 0) { throw "cadrin-pack bitmaps failed for $bmpApp" }
 }
@@ -55,7 +55,7 @@ foreach ($bmpApp in @("whatsapp", "telegram", "atmos-dial", "vector-nav", "gemin
 # Clean display names for the .wp2app headers shown on CMF Watch Pro 2
 $appSpecs = @{
     "flash-vault"  = @{ name = "Flash Vault";  version = "106" }
-    "vector-nav"   = @{ name = "Vector Nav";   version = "124" }
+    "vector-nav"   = @{ name = "Vector Nav";   version = "125" }
     "whatsapp"     = @{ name = "WhatsApp";     version = "116" }
     "telegram"     = @{ name = "Telegram";     version = "116" }
     "raster-pong"  = @{ name = "Raster Pong";  version = "108" }
