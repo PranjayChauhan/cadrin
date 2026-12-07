@@ -21,6 +21,18 @@
   <img src="https://img.shields.io/badge/Display-466%C3%97466%20AMOLED-111111?style=for-the-badge" alt="466x466 AMOLED" />
 </p>
 
+<p align="center">
+  <a href="https://github.com/PranjayChauhan/cadrin/blob/main/docs/assets/cadrin-intro.mp4">
+    <img src="docs/assets/cadrin-intro-poster.png" alt="Watch the Official Cadrin Intro Film" width="840" />
+  </a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/PranjayChauhan/cadrin/blob/main/docs/assets/cadrin-intro.mp4"><strong>▶ Watch Official Intro Video (1080p MP4)</strong></a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/PranjayChauhan/cadrin/raw/main/docs/assets/cadrin-intro.mp4">Download MP4</a>
+</p>
+
 ---
 
 ## Overview
