@@ -17,6 +17,7 @@ data class NavTurnState(
     val instruction: String = "No active navigation",
     val distanceLabel: String = "--",
     val etaLabel: String = "--",
+    val remainingDistanceLabel: String = "1.4 km",
     val sourceApp: String = "Google Maps",
     val updatedEpochMs: Long = 0L,
 )

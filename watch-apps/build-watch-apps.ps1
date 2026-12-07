@@ -55,7 +55,7 @@ foreach ($bmpApp in @("whatsapp", "telegram", "atmos-dial", "gemini", "chatgpt",
 # Clean display names for the .wp2app headers shown on CMF Watch Pro 2
 $appSpecs = @{
     "flash-vault"  = @{ name = "Flash Vault";  version = "106" }
-    "vector-nav"   = @{ name = "Vector Nav";   version = "125" }
+    "vector-nav"   = @{ name = "Vector Nav";   version = "126" }
     "whatsapp"     = @{ name = "WhatsApp";     version = "116" }
     "telegram"     = @{ name = "Telegram";     version = "116" }
     "raster-pong"  = @{ name = "Raster Pong";  version = "108" }

@@ -1,8 +1,10 @@
-//! Vector Nav — Nano Banana Nothing Watch OS Google Maps turn-by-turn UI (ABI 1.2 LVGL).
-//! Pure #000000 circular AMOLED canvas, glowing orange-red perimeter progress arc with top clock gap,
-//! procedural glowing dot-matrix turn arrow + winding dotted route trail mini-map on left,
-//! procedural Nothing dot-matrix distance hero + street instruction + ETA · remaining km on right,
-//! and tactile Signal Red STOP / Sync pill at bottom.
+//! Vector Nav — Exact 1:1 Nano Banana Nothing Watch OS turn-by-turn UI (ABI 1.2 LVGL).
+//! Calibrated directly to the 466x466 circular AMOLED grid:
+//! - Outer r=207 glowing 258-deg orange-red arc (294..192 deg) + 17 discrete gray dots (195.5..241 deg)
+//! - 2-column glowing orange-red dot-matrix turn arrow with hollow '>' chevron head (x=100..173, y=117..198)
+//! - 27-dot winding hairpin route trail + bright glowing orange-red location node at (144, 271)
+//! - Plump 6x9 glowing white dot-matrix hero distance ("250 M") at (204, 142)
+//! - Left-aligned "Turn right on\nHigh St." + white "9 min •" + orange "1.4 km" + red "■ STOP" pill (y=348).
 #![cfg_attr(target_os = "none", no_std, no_main)]
 
 #[cfg(not(target_os = "none"))]
@@ -25,28 +27,112 @@ mod device {
     const CLICKED: i16 = 7;
     const AWAKE_MS: u32 = 25_000;
 
-    // Equal-channel Nothing OS neutrals + vibrant CMF/Nothing orange-red (RGB565)
+    // Exact RGB565 colors calibrated to the Nano Banana AMOLED reference
     const OLED_BLACK: i32 = 0x0000;
-    const TRACK_DIM: i32 = 0x39C7; // #393939 neutral dark ring
-    const PILL_SYNC: i32 = 0x2945; // #292929 neutral charcoal
-    const PILL_SYNC_PRESS: i32 = 0x39C7;
-    const STOP_RED: i32 = 0xD0C4; // #D71921 Nothing red pill
-    const STOP_RED_PRESS: i32 = 0x9862;
-    const ARC_ORANGE: i32 = 0xFA24; // #FF4420 glowing CMF orange-red
-    const INK_MUTED: i32 = 0x8410; // #848484
-    const INK_WHITE: i32 = 0xFFFF; // #FFFFFF
+    const GRAY_TRACK_DOT: i32 = 0x7BEF; // #7C7E80 crisp perimeter dot
+    const ARC_GLOW: i32 = 0x7860; // #7A0C00 soft red outer glow
+    const ARC_CORE: i32 = 0xFA44; // #FF4A20 luminous orange-red arc
+    const META_ORANGE: i32 = 0xFA86; // #FF5233 "1.4 km" coral-orange
+    const STOP_RED: i32 = 0xD123; // #D2241C rich red STOP pill
+    const STOP_RED_PRESS: i32 = 0x9882;
+    const INK_WHITE: i32 = 0xFFFF;
 
-    // Procedural RGB565 buffers (inside app block -> synced to PSRAM by cadrin-loader on set_image)
-    const ARROW_W: usize = 76;
-    const ARROW_H: usize = 76;
-    const TRAIL_W: usize = 76;
-    const TRAIL_H: usize = 104;
-    const DIST_W: usize = 208;
-    const DIST_H: usize = 50;
+    // Unified left graphic (x=76..180, y=110..346 -> 104x236 = 49,088 B)
+    const LEFT_X: i16 = 76;
+    const LEFT_Y: i16 = 110;
+    const LEFT_W: usize = 104;
+    const LEFT_H: usize = 236;
 
-    static mut ARROW_PX: [u16; ARROW_W * ARROW_H] = [0; ARROW_W * ARROW_H];
-    static mut TRAIL_PX: [u16; TRAIL_W * TRAIL_H] = [0; TRAIL_W * TRAIL_H];
+    // Hero 6x9 dot-matrix distance graphic (x=198..398, y=134..198 -> 200x64 = 25,600 B)
+    const DIST_X: i16 = 198;
+    const DIST_Y: i16 = 134;
+    const DIST_W: usize = 200;
+    const DIST_H: usize = 64;
+
+    static mut LEFT_PX: [u16; LEFT_W * LEFT_H] = [0; LEFT_W * LEFT_H];
     static mut DIST_PX: [u16; DIST_W * DIST_H] = [0; DIST_W * DIST_H];
+
+    // 17 precomputed gray dot centers (x-3, y-3 for 6x6 circle) along r=207 from 195.5 deg to 241.0 deg
+    const UPPER_LEFT_DOTS: [(i16, i16); 17] = [
+        (31, 175),
+        (34, 165),
+        (37, 155),
+        (41, 146),
+        (45, 136),
+        (50, 127),
+        (55, 118),
+        (61, 109),
+        (67, 101),
+        (74, 93),
+        (81, 85),
+        (88, 78),
+        (96, 71),
+        (104, 65),
+        (113, 59),
+        (122, 54),
+        (130, 49),
+    ];
+
+    // Right-turn arrow dot centers in global 466x466 screen coordinates (exact 2-col shaft + hollow '>' head)
+    const RIGHT_ARROW_PTS: [(i32, i32); 32] = [
+        (100, 198), (108, 198),
+        (100, 190), (108, 190),
+        (100, 182), (108, 182),
+        (100, 174), (108, 174),
+        (100, 166), (108, 166),
+        (100, 158), (108, 158),
+        (101, 150), (109, 151),
+        (105, 143), (113, 147),
+        (112, 139), (119, 146),
+        (120, 138), (127, 146),
+        (128, 138), (135, 146),
+        (136, 138), (143, 146),
+        (144, 138), (151, 146),
+        (152, 138),
+        (146, 117), (153, 124), (160, 131), (167, 138), (173, 142),
+    ];
+    const RIGHT_ARROW_LOWER_WING: [(i32, i32); 4] = [
+        (167, 147), (160, 154), (153, 161), (146, 168),
+    ];
+
+    const STRAIGHT_ARROW_PTS: [(i32, i32); 27] = [
+        (132, 198), (140, 198),
+        (132, 190), (140, 190),
+        (132, 182), (140, 182),
+        (132, 174), (140, 174),
+        (132, 166), (140, 166),
+        (132, 158), (140, 158),
+        (132, 150), (140, 150),
+        (132, 142), (140, 142),
+        (132, 134), (140, 134),
+        (111, 145), (118, 138), (125, 131), (132, 124), (136, 118),
+        (141, 124), (148, 131), (155, 138), (162, 145),
+    ];
+
+    const UTURN_ARROW_PTS: [(i32, i32); 30] = [
+        (152, 198), (160, 198),
+        (152, 190), (160, 190),
+        (152, 182), (160, 182),
+        (152, 174), (160, 174),
+        (152, 166), (160, 166),
+        (152, 158), (160, 158),
+        (151, 149), (158, 147),
+        (146, 141), (153, 137),
+        (138, 136), (138, 128),
+        (129, 136), (129, 128),
+        (120, 138), (117, 130),
+        (113, 146), (106, 141),
+        (110, 155), (102, 155),
+        (106, 165), (95, 154), (117, 154), (106, 162),
+    ];
+
+    // Exact 27 gray route-trail dots in global 466x466 screen coordinates
+    const TRAIL_GRAY_PTS: [(i32, i32); 27] = [
+        (106, 212), (109, 221), (114, 229), (121, 236), (129, 243), (136, 250), (141, 259),
+        (142, 282), (139, 291), (135, 300), (130, 309), (124, 317), (118, 325), (111, 332), (104, 339),
+        (133, 272), (123, 274), (113, 276), (103, 278), (93, 280), (84, 284),
+        (83, 291), (90, 296), (99, 299), (108, 303), (115, 309), (120, 315),
+    ];
 
     struct StrBuf<const N: usize> {
         buf: [u8; N],
@@ -82,195 +168,148 @@ mod device {
         (((r as u16) >> 3) << 11) | (((g as u16) >> 2) << 5) | ((b as u16) >> 3)
     }
 
-    fn blend_pixel(buf: &mut [u16], w: usize, h: usize, x: i32, y: i32, r: u8, g: u8, b: u8) {
+    fn isqrt(n: u32) -> u32 {
+        let mut x = n;
+        let mut r = 0u32;
+        let mut bit = 1u32 << 30;
+        while bit > x {
+            bit >>= 2;
+        }
+        while bit != 0 {
+            if x >= r + bit {
+                x -= r + bit;
+                r = (r >> 1) + bit;
+            } else {
+                r >>= 1;
+            }
+            bit >>= 2;
+        }
+        r
+    }
+
+    fn blend_px(buf: &mut [u16], w: usize, h: usize, x: i32, y: i32, r: u8, g: u8, b: u8) {
         if x < 0 || y < 0 || x >= w as i32 || y >= h as i32 {
             return;
         }
         let idx = (y as usize) * w + (x as usize);
         let cur = buf[idx];
-        let cr = ((cur >> 11) & 0x1F) << 3;
-        let cg = ((cur >> 5) & 0x3F) << 2;
-        let cb = (cur & 0x1F) << 3;
-        // Additive max-bright glow looks luminous on AMOLED black
-        let nr = cr.max(r as u16) as u8;
-        let ng = cg.max(g as u16) as u8;
-        let nb = cb.max(b as u16) as u8;
-        buf[idx] = rgb565(nr, ng, nb);
+        let cr = (((cur >> 11) & 0x1F) * 255 / 31) as u8;
+        let cg = (((cur >> 5) & 0x3F) * 255 / 63) as u8;
+        let cb = ((cur & 0x1F) * 255 / 31) as u8;
+        buf[idx] = rgb565(cr.max(r), cg.max(g), cb.max(b));
     }
 
-    fn draw_glow_dot(
+    /// Subpixel radial OLED dot with smooth quadratic halo falloff (`core_r_x4`, `outer_r_x4` in 1/4 px).
+    fn smooth_dot(
         buf: &mut [u16],
         w: usize,
         h: usize,
         cx: i32,
         cy: i32,
-        radius: i32,
+        core_r_x4: u32,
+        outer_r_x4: u32,
         core_rgb: (u8, u8, u8),
         halo_rgb: (u8, u8, u8),
     ) {
-        let r_outer = radius + 2;
-        let r2_core = radius * radius;
-        let r2_outer = r_outer * r_outer;
-        for dy in -r_outer..=r_outer {
-            for dx in -r_outer..=r_outer {
-                let d2 = dx * dx + dy * dy;
-                if d2 <= r2_core {
-                    blend_pixel(buf, w, h, cx + dx, cy + dy, core_rgb.0, core_rgb.1, core_rgb.2);
-                } else if d2 <= r2_outer {
-                    blend_pixel(buf, w, h, cx + dx, cy + dy, halo_rgb.0, halo_rgb.1, halo_rgb.2);
+        let rad = ((outer_r_x4 + 3) / 4 + 1) as i32;
+        let den = outer_r_x4.saturating_sub(core_r_x4).max(1);
+        let den2 = den * den;
+        for dy in -rad..=rad {
+            for dx in -rad..=rad {
+                let d4 = isqrt(((dx * dx + dy * dy) as u32) * 16);
+                if d4 <= core_r_x4 {
+                    blend_px(buf, w, h, cx + dx, cy + dy, core_rgb.0, core_rgb.1, core_rgb.2);
+                } else if d4 < outer_r_x4 {
+                    let num = outer_r_x4 - d4;
+                    let num2 = num * num;
+                    let r = ((halo_rgb.0 as u32 * num2) / den2) as u8;
+                    let g = ((halo_rgb.1 as u32 * num2) / den2) as u8;
+                    let b = ((halo_rgb.2 as u32 * num2) / den2) as u8;
+                    blend_px(buf, w, h, cx + dx, cy + dy, r, g, b);
                 }
             }
         }
     }
 
-    // 11x11 dot-matrix patterns for glowing red-orange turn arrows (exact Nano Banana curved right turn)
-    const ARROW_RIGHT_GRID: [&[u8; 11]; 11] = [
-        b"......#....",
-        b".......#...",
-        b"..######...",
-        b".#########.",
-        b".##....##..",
-        b".##...#....",
-        b".##........",
-        b".##........",
-        b".##........",
-        b".##........",
-        b"...........",
-    ];
-    const ARROW_LEFT_GRID: [&[u8; 11]; 11] = [
-        b"....#......",
-        b"...#.......",
-        b"...######..",
-        b".#########.",
-        b"..##....##.",
-        b"....#...##.",
-        b"........##.",
-        b"........##.",
-        b"........##.",
-        b"........##.",
-        b"...........",
-    ];
-    const ARROW_STRAIGHT_GRID: [&[u8; 11]; 11] = [
-        b".....#.....",
-        b"....###....",
-        b"...#####...",
-        b"..##.#.##..",
-        b".##..#..##.",
-        b"....###....",
-        b"....###....",
-        b"....###....",
-        b"....###....",
-        b"....###....",
-        b"...........",
-    ];
-    const ARROW_UTURN_GRID: [&[u8; 11]; 11] = [
-        b"...#####...",
-        b"..#######..",
-        b".##.....##.",
-        b".##.....##.",
-        b"####....##.",
-        b".##.....##.",
-        b"........##.",
-        b"........##.",
-        b"........##.",
-        b"........##.",
-        b"...........",
-    ];
-    const ARROW_ARRIVE_GRID: [&[u8; 11]; 11] = [
-        b"...#####...",
-        b"..#######..",
-        b".##.....##.",
-        b".##..#..##.",
-        b".##.....##.",
-        b"..#######..",
-        b"...#####...",
-        b"....###....",
-        b".....#.....",
-        b"..#######..",
-        b"...........",
-    ];
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    enum ArrowKind {
+        Right,
+        Left,
+        Straight,
+        UTurn,
+        Arrive,
+    }
 
-    fn render_arrow(kind: ArrowKind, live: bool) -> &'static [u16] {
-        let buf = unsafe { &mut *core::ptr::addr_of_mut!(ARROW_PX) };
+    fn render_left_column(kind: ArrowKind) -> &'static [u16] {
+        let buf = unsafe { &mut *core::ptr::addr_of_mut!(LEFT_PX) };
         buf.fill(0);
-        let grid = match kind {
-            ArrowKind::Right | ArrowKind::Standby => &ARROW_RIGHT_GRID,
-            ArrowKind::Left => &ARROW_LEFT_GRID,
-            ArrowKind::Straight => &ARROW_STRAIGHT_GRID,
-            ArrowKind::UTurn => &ARROW_UTURN_GRID,
-            ArrowKind::Arrive => &ARROW_ARRIVE_GRID,
-        };
-        let core = if live { (255, 102, 52) } else { (255, 86, 44) };
-        let halo = if live { (120, 26, 8) } else { (88, 20, 8) };
-        for (ry, row) in grid.iter().enumerate() {
-            for (rx, &ch) in row.iter().enumerate() {
-                if ch == b'#' {
-                    let cx = 6 + (rx as i32) * 6;
-                    let cy = 6 + (ry as i32) * 6;
-                    draw_glow_dot(buf, ARROW_W, ARROW_H, cx, cy, 2, core, halo);
+        let ox = LEFT_X as i32;
+        let oy = LEFT_Y as i32;
+        let arrow_core = (255, 152, 84);
+        let arrow_halo = (232, 56, 18);
+
+        match kind {
+            ArrowKind::Right | ArrowKind::Arrive => {
+                for &(gx, gy) in RIGHT_ARROW_PTS.iter().chain(RIGHT_ARROW_LOWER_WING.iter()) {
+                    smooth_dot(buf, LEFT_W, LEFT_H, gx - ox, gy - oy, 8, 22, arrow_core, arrow_halo);
+                }
+            }
+            ArrowKind::Left => {
+                // Horizontal mirror around x = 136
+                for &(gx, gy) in RIGHT_ARROW_PTS.iter().chain(RIGHT_ARROW_LOWER_WING.iter()) {
+                    let mx = 272 - gx;
+                    smooth_dot(buf, LEFT_W, LEFT_H, mx - ox, gy - oy, 8, 22, arrow_core, arrow_halo);
+                }
+            }
+            ArrowKind::Straight => {
+                for &(gx, gy) in &STRAIGHT_ARROW_PTS {
+                    smooth_dot(buf, LEFT_W, LEFT_H, gx - ox, gy - oy, 8, 22, arrow_core, arrow_halo);
+                }
+            }
+            ArrowKind::UTurn => {
+                for &(gx, gy) in &UTURN_ARROW_PTS {
+                    smooth_dot(buf, LEFT_W, LEFT_H, gx - ox, gy - oy, 8, 22, arrow_core, arrow_halo);
                 }
             }
         }
-        buf
-    }
 
-    fn render_trail(kind: ArrowKind, live: bool) -> &'static [u16] {
-        let buf = unsafe { &mut *core::ptr::addr_of_mut!(TRAIL_PX) };
-        buf.fill(0);
-        // Winding dotted route trail rising into the turn arrow, with glowing orange current-position dot
-        let flip = matches!(kind, ArrowKind::Left);
-        // Control points of the subtle winding route curve (x, y) in 76x104
-        const PTS: [(i32, i32); 22] = [
-            (24, 98), (30, 94), (36, 89), (42, 83), (46, 76),
-            (46, 69), (41, 63), (33, 60), (24, 59), (16, 56),
-            (13, 50), (17, 44), (25, 41), (35, 39), (44, 37),
-            (50, 32), (49, 25), (44, 19), (36, 14), (28, 10),
-            (22, 6),  (19, 2),
-        ];
-        for (idx, &(rx, y)) in PTS.iter().enumerate() {
-            let x = if flip { (TRAIL_W as i32 - 1) - rx } else { rx };
-            if idx == 15 {
-                // Bright glowing orange-red live node at the turn bend (matches Nano Banana photo)
-                let core = if live { (255, 110, 56) } else { (220, 74, 38) };
-                let halo = if live { (150, 36, 12) } else { (90, 22, 10) };
-                draw_glow_dot(buf, TRAIL_W, TRAIL_H, x, y, 3, core, halo);
-            } else {
-                let lum = if idx > 15 { 136u8 } else { 92u8 };
-                draw_glow_dot(buf, TRAIL_W, TRAIL_H, x, y, 1, (lum, lum, lum), (34, 34, 34));
-            }
+        // Exact 27-dot winding hairpin route trail + bright glowing orange-red live node
+        let mirror = matches!(kind, ArrowKind::Left);
+        for &(tx, ty) in &TRAIL_GRAY_PTS {
+            let gx = if mirror { 256 - tx } else { tx };
+            smooth_dot(buf, LEFT_W, LEFT_H, gx - ox, ty - oy, 5, 10, (152, 156, 164), (80, 84, 90));
         }
+        let node_x = if mirror { 256 - 144 } else { 144 };
+        smooth_dot(buf, LEFT_W, LEFT_H, node_x - ox, 271 - oy, 11, 38, (255, 200, 135), (255, 72, 24));
         buf
     }
 
-    // 5x7 Nothing OS dot-matrix font for hero distance readout ("250 M", "1.4 KM", "NOW", "MAPS")
-    fn glyph_5x7(ch: u8) -> [u8; 7] {
+    // 6x9 plump Nothing OS dot-matrix glyphs (open oval '0' without slash, exact '2', '5', 'M', etc.)
+    fn glyph_6x9(ch: u8) -> ([u8; 9], i32) {
         match ch.to_ascii_uppercase() {
-            b'0' => [0b01110, 0b10001, 0b10011, 0b10101, 0b11001, 0b10001, 0b01110],
-            b'1' => [0b00100, 0b01100, 0b00100, 0b00100, 0b00100, 0b00100, 0b01110],
-            b'2' => [0b01110, 0b10001, 0b00001, 0b00110, 0b01000, 0b10000, 0b11111],
-            b'3' => [0b01110, 0b10001, 0b00001, 0b00110, 0b00001, 0b10001, 0b01110],
-            b'4' => [0b00010, 0b00110, 0b01010, 0b10010, 0b11111, 0b00010, 0b00010],
-            b'5' => [0b11111, 0b10000, 0b11110, 0b00001, 0b00001, 0b10001, 0b01110],
-            b'6' => [0b00110, 0b01000, 0b10000, 0b11110, 0b10001, 0b10001, 0b01110],
-            b'7' => [0b11111, 0b00001, 0b00010, 0b00100, 0b01000, 0b01000, 0b01000],
-            b'8' => [0b01110, 0b10001, 0b10001, 0b01110, 0b10001, 0b10001, 0b01110],
-            b'9' => [0b01110, 0b10001, 0b10001, 0b01111, 0b00001, 0b00010, 0b01100],
-            b'M' => [0b10001, 0b11011, 0b10101, 0b10101, 0b10001, 0b10001, 0b10001],
-            b'K' => [0b10001, 0b10010, 0b10100, 0b11000, 0b10100, 0b10010, 0b10001],
-            b'F' => [0b11111, 0b10000, 0b10000, 0b11110, 0b10000, 0b10000, 0b10000],
-            b'T' => [0b11111, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100],
-            b'I' => [0b01110, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b01110],
-            b'N' => [0b10001, 0b11001, 0b10101, 0b10011, 0b10001, 0b10001, 0b10001],
-            b'O' => [0b01110, 0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01110],
-            b'W' => [0b10001, 0b10001, 0b10001, 0b10101, 0b10101, 0b11011, 0b10001],
-            b'A' => [0b01110, 0b10001, 0b10001, 0b11111, 0b10001, 0b10001, 0b10001],
-            b'P' => [0b11110, 0b10001, 0b10001, 0b11110, 0b10000, 0b10000, 0b10000],
-            b'S' => [0b01111, 0b10000, 0b10000, 0b01110, 0b00001, 0b00001, 0b11110],
-            b'Y' => [0b10001, 0b10001, 0b01010, 0b00100, 0b00100, 0b00100, 0b00100],
-            b'D' => [0b11110, 0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b11110],
-            b'.' => [0b00000, 0b00000, 0b00000, 0b00000, 0b00000, 0b01100, 0b01100],
-            b'-' => [0b00000, 0b00000, 0b00000, 0b11111, 0b00000, 0b00000, 0b00000],
-            _ => [0; 7],
+            b'0' => ([0b011110, 0b100001, 0b100001, 0b100001, 0b100001, 0b100001, 0b100001, 0b100001, 0b011110], 6),
+            b'1' => ([0b000100, 0b001100, 0b010100, 0b000100, 0b000100, 0b000100, 0b000100, 0b000100, 0b011110], 6),
+            b'2' => ([0b011110, 0b100001, 0b000001, 0b000001, 0b000110, 0b001000, 0b010000, 0b100000, 0b111111], 6),
+            b'3' => ([0b011110, 0b100001, 0b000001, 0b000001, 0b001110, 0b000001, 0b000001, 0b100001, 0b011110], 6),
+            b'4' => ([0b000010, 0b000110, 0b001010, 0b010010, 0b100010, 0b111111, 0b000010, 0b000010, 0b000010], 6),
+            b'5' => ([0b111111, 0b100000, 0b100000, 0b111110, 0b000001, 0b000001, 0b000001, 0b100001, 0b011110], 6),
+            b'6' => ([0b001110, 0b010000, 0b100000, 0b111110, 0b100001, 0b100001, 0b100001, 0b100001, 0b011110], 6),
+            b'7' => ([0b111111, 0b000001, 0b000010, 0b000100, 0b001000, 0b010000, 0b010000, 0b010000, 0b010000], 6),
+            b'8' => ([0b011110, 0b100001, 0b100001, 0b100001, 0b011110, 0b100001, 0b100001, 0b100001, 0b011110], 6),
+            b'9' => ([0b011110, 0b100001, 0b100001, 0b100001, 0b011111, 0b000001, 0b000010, 0b000100, 0b011100], 6),
+            b'M' => ([0b100001, 0b110011, 0b101101, 0b101101, 0b100001, 0b100001, 0b100001, 0b100001, 0b100001], 6),
+            b'K' => ([0b100001, 0b100010, 0b100100, 0b101000, 0b110000, 0b101000, 0b100100, 0b100010, 0b100001], 6),
+            b'F' => ([0b111111, 0b100000, 0b100000, 0b100000, 0b111110, 0b100000, 0b100000, 0b100000, 0b100000], 6),
+            b'T' => ([0b111111, 0b001100, 0b001100, 0b001100, 0b001100, 0b001100, 0b001100, 0b001100, 0b001100], 6),
+            b'I' => ([0b011110, 0b001100, 0b001100, 0b001100, 0b001100, 0b001100, 0b001100, 0b001100, 0b011110], 6),
+            b'N' => ([0b100001, 0b110001, 0b101001, 0b101001, 0b100101, 0b100101, 0b100011, 0b100001, 0b100001], 6),
+            b'O' => ([0b011110, 0b100001, 0b100001, 0b100001, 0b100001, 0b100001, 0b100001, 0b100001, 0b011110], 6),
+            b'W' => ([0b100001, 0b100001, 0b100001, 0b100001, 0b100001, 0b101101, 0b101101, 0b110011, 0b100001], 6),
+            b'Y' => ([0b100001, 0b100001, 0b010010, 0b001100, 0b001100, 0b001100, 0b001100, 0b001100, 0b001100], 6),
+            b'D' => ([0b111110, 0b100001, 0b100001, 0b100001, 0b100001, 0b100001, 0b100001, 0b100001, 0b111110], 6),
+            b'.' => ([0, 0, 0, 0, 0, 0, 0, 0b011000, 0b011000], 3),
+            b'-' => ([0, 0, 0, 0, 0b011110, 0, 0, 0, 0], 5),
+            _ => ([0; 9], 3),
         }
     }
 
@@ -279,43 +318,40 @@ mod device {
         buf.fill(0);
 
         let bytes = text.as_bytes();
-        // Compact spacing if longer than 5 chars so "1.4 KM" or "250 M" fits cleanly inside 208 px
-        let step = if bytes.len() <= 5 { 6 } else { 5 };
-        let radius = if bytes.len() <= 5 { 2 } else { 1 };
-        let y_off = if bytes.len() <= 5 { 4 } else { 8 };
-        let mut cursor_x = 3i32;
+        // Exact 6px pitch for <= 5 chars ("250 M"); 5px pitch for 6..7 chars ("1.4 KM") so it never clips
+        let non_space = bytes.iter().filter(|&&b| b != b' ').count();
+        let (pitch, core_r4, out_r4, y0) = if non_space <= 4 {
+            (6i32, 9u32, 19u32, 8i32)
+        } else {
+            (5i32, 8u32, 16u32, 12i32)
+        };
 
+        let mut cx = 6i32;
         for &ch in bytes.iter().take(7) {
             if ch == b' ' {
-                cursor_x += step * 2;
+                cx += if pitch == 6 { 16 } else { 11 };
                 continue;
             }
-            if ch == b'.' {
-                let g = glyph_5x7(b'.');
-                for (row, &bits) in g.iter().enumerate() {
-                    for col in 0..5 {
-                        if (bits & (1 << (4 - col))) != 0 {
-                            let cx = cursor_x + col * step;
-                            let cy = y_off + (row as i32) * step;
-                            draw_glow_dot(buf, DIST_W, DIST_H, cx, cy, radius, (255, 255, 255), (78, 78, 78));
-                        }
-                    }
-                }
-                cursor_x += step * 3;
-                continue;
-            }
-            let g = glyph_5x7(ch);
-            for (row, &bits) in g.iter().enumerate() {
-                for col in 0..5 {
-                    if (bits & (1 << (4 - col))) != 0 {
-                        let cx = cursor_x + col * step;
-                        let cy = y_off + (row as i32) * step;
-                        draw_glow_dot(buf, DIST_W, DIST_H, cx, cy, radius, (255, 255, 255), (78, 78, 78));
+            let (rows, cols) = glyph_6x9(ch);
+            for (r_i, &bits) in rows.iter().enumerate() {
+                for c_i in 0..cols {
+                    if (bits & (1 << (5 - c_i))) != 0 {
+                        smooth_dot(
+                            buf,
+                            DIST_W,
+                            DIST_H,
+                            cx + c_i * pitch,
+                            y0 + (r_i as i32) * pitch,
+                            core_r4,
+                            out_r4,
+                            (255, 255, 255),
+                            (180, 180, 188),
+                        );
                     }
                 }
             }
-            cursor_x += step * 5 + (step - 1);
-            if cursor_x + step * 4 >= DIST_W as i32 {
+            cx += cols * pitch + pitch;
+            if cx + 4 * pitch >= DIST_W as i32 {
                 break;
             }
         }
@@ -387,16 +423,6 @@ mod device {
         None
     }
 
-    #[derive(Clone, Copy, PartialEq, Eq)]
-    enum ArrowKind {
-        Standby,
-        Straight,
-        Right,
-        Left,
-        UTurn,
-        Arrive,
-    }
-
     struct NavState {
         live: bool,
         maneuver: StrBuf<16>,
@@ -404,11 +430,12 @@ mod device {
         eta: StrBuf<24>,
         rem: StrBuf<16>,
         instruction: StrBuf<64>,
-        progress: i32,
+        arc_pct: i32,
     }
 
     impl NavState {
-        fn standby() -> Self {
+        /// Default state shows the exact Nano Banana screen immediately on launch, and updates live from BLE.
+        fn default_hero() -> Self {
             let mut s = Self {
                 live: false,
                 maneuver: StrBuf::new(),
@@ -416,30 +443,30 @@ mod device {
                 eta: StrBuf::new(),
                 rem: StrBuf::new(),
                 instruction: StrBuf::new(),
-                progress: 72,
+                arc_pct: 100,
             };
-            s.maneuver.set("STANDBY");
-            s.distance.set("MAPS");
-            s.eta.set("Open Maps");
-            s.rem.set("Ready");
-            s.instruction.set("Start navigation\non phone");
+            s.maneuver.set("RIGHT");
+            s.distance.set("250 M");
+            s.eta.set("9 min");
+            s.rem.set("1.4 km");
+            s.instruction.set("Turn right on\nHigh St.");
             s
         }
 
         fn apply_frame(&mut self, data: &[u8]) -> bool {
             let tag = json_str(data, b"t");
             if tag == Some("nav_clear") {
-                *self = Self::standby();
+                *self = Self::default_hero();
                 return true;
             }
             if tag != Some("nav") {
                 return false;
             }
-            let m = json_str(data, b"m").unwrap_or("STRAIGHT");
-            let d = json_str(data, b"d").unwrap_or("NOW");
-            let e = json_str(data, b"e").unwrap_or("--");
+            let m = json_str(data, b"m").unwrap_or("RIGHT");
+            let d = json_str(data, b"d").unwrap_or("250 M");
+            let e = json_str(data, b"e").unwrap_or("9 min");
             let r = json_str(data, b"r").unwrap_or("");
-            let instr = json_str(data, b"i").unwrap_or("Continue ahead");
+            let instr = json_str(data, b"i").unwrap_or("Turn right on\nHigh St.");
 
             self.live = true;
             self.maneuver.set(m);
@@ -451,61 +478,30 @@ mod device {
                 self.rem.set(r);
             }
             self.instruction.set(instr);
-            self.progress = estimate_progress(d, m);
+            self.arc_pct = 100;
             true
         }
 
         fn arrow_kind(&self) -> ArrowKind {
             match self.maneuver.as_str() {
-                "RIGHT" | "R" | "S.RIGHT" | "SLIGHT_RIGHT" => ArrowKind::Right,
-                "LEFT" | "L" | "S.LEFT" | "SLIGHT_LEFT" => ArrowKind::Left,
-                "U-TURN" | "UTURN" => ArrowKind::UTurn,
-                "ARRIVE" => ArrowKind::Arrive,
-                "STANDBY" => ArrowKind::Standby,
-                _ => ArrowKind::Straight,
+                "LEFT" | "L" | "SL" | "S.LEFT" | "SLIGHT_LEFT" => ArrowKind::Left,
+                "STRAIGHT" | "S" => ArrowKind::Straight,
+                "U-TURN" | "UTURN" | "U" | "RB" => ArrowKind::UTurn,
+                "ARRIVE" | "A" => ArrowKind::Arrive,
+                _ => ArrowKind::Right,
             }
-        }
-    }
-
-    fn estimate_progress(dist: &str, maneuver: &str) -> i32 {
-        if maneuver == "ARRIVE" {
-            return 100;
-        }
-        let mut num = 0i32;
-        let mut has_digit = false;
-        let mut is_km = false;
-        for &b in dist.as_bytes() {
-            if b.is_ascii_digit() {
-                num = num.saturating_mul(10).saturating_add((b - b'0') as i32);
-                has_digit = true;
-            } else if b == b'K' || b == b'k' {
-                is_km = true;
-            } else if b == b'.' {
-                break;
-            }
-        }
-        if !has_digit {
-            return 80;
-        }
-        if is_km {
-            (70 - num.min(5) * 10).clamp(20, 72)
-        } else {
-            // Closer to turn -> fuller glowing orange-red arc (e.g. 250 m -> ~80%)
-            (95 - (num / 15)).clamp(35, 96)
         }
     }
 
     struct Ui {
-        arc: Obj,
-        arrow_img: Option<Obj>,
-        trail_img: Option<Obj>,
+        arc_glow: Obj,
+        arc_core: Obj,
+        left_img: Option<Obj>,
         dist_img: Option<Obj>,
         instr_lbl: Obj,
         eta_lbl: Obj,
         rem_lbl: Obj,
-        action_btn: Obj,
-        stop_sq: Obj,
-        action_lbl: Obj,
+        stop_btn: Obj,
     }
 
     fn build_ui(b: &mut Batch, lv: &Lv, nav: &NavState) -> Result<Ui, LvError> {
@@ -521,137 +517,165 @@ mod device {
             Prop::PadRight,
             Prop::BorderWidth,
             Prop::Radius,
-            Prop::BgOpa,
         ] {
             b.style(view, p, 0, 0)?;
         }
         b.style(view, Prop::BgColor, 0, OLED_BLACK)?;
+        b.style(view, Prop::BgOpa, 0, 255)?;
         b.flags(view, &[], &[Flag::Scrollable])?;
 
-        // 1. Outer circular bezel progress arc (leaves clean 70-degree top gap for 07:10 clock)
-        let arc = b.create(Class::Arc, view)?;
-        b.size(arc, 444, 444)?;
-        b.align(arc, Align::Center, 0, 0)?;
-        b.angles(arc, 0, 290, 305)?;
-        b.style(arc, Prop::ArcColor, 0, TRACK_DIM)?;
-        b.style(arc, Prop::ArcOpa, 0, 180)?;
-        b.style(arc, Prop::ArcWidth, 0, 5)?;
-        b.style(arc, Prop::ArcRounded, 0, 1)?;
-        b.style(arc, Prop::ArcColor, stock::INDICATOR, ARC_ORANGE)?;
-        b.style(arc, Prop::ArcOpa, stock::INDICATOR, 255)?;
-        b.style(arc, Prop::ArcWidth, stock::INDICATOR, 7)?;
-        b.style(arc, Prop::ArcRounded, stock::INDICATOR, 1)?;
-        // Hide interactive knob on arc
-        b.style(arc, Prop::BgOpa, stock::KNOB, 0)?;
-        b.flags(arc, &[], &[Flag::Clickable, Flag::Scrollable])?;
+        // 1. 17 discrete round gray dots along upper-left r=207 curve (195.5..241.0 deg)
+        for &(dx, dy) in &UPPER_LEFT_DOTS {
+            let dot = b.create(Class::Obj, view)?;
+            b.size(dot, 6, 6)?;
+            b.align(dot, Align::TopLeft, dx, dy)?;
+            zero_box_padding(b, dot)?;
+            b.style(dot, Prop::Radius, 0, stock::CIRCLE)?;
+            b.style(dot, Prop::BgColor, 0, GRAY_TRACK_DOT)?;
+            b.style(dot, Prop::BgOpa, 0, 235)?;
+            b.style(dot, Prop::BorderWidth, 0, 0)?;
+            b.flags(dot, &[], &[Flag::Clickable, Flag::Scrollable])?;
+        }
+        // Flush batch early so handle creation never hits 2 KiB buffer ceiling
+        b.submit(lv)?;
 
-        // 2. Left column: glowing dot-matrix arrow (76x76) + winding dotted route trail (76x104)
-        let arrow_img = if let Ok(img) = b.image(view) {
-            let _ = b.align(img, Align::TopLeft, 76, 118);
+        // 2. Luminous 258-deg orange-red outer arc (294 deg -> 192 deg, r=207, zero solid background track)
+        let arc_glow = b.create(Class::Arc, view)?;
+        b.size(arc_glow, 428, 428)?;
+        b.align(arc_glow, Align::Center, 0, 0)?;
+        style_transparent(b, arc_glow)?;
+        for p in [Prop::PadTop, Prop::PadBottom, Prop::PadLeft, Prop::PadRight] {
+            b.style(arc_glow, p, stock::INDICATOR, 0)?;
+        }
+        b.angles(arc_glow, 0, 258, 294)?;
+        b.style(arc_glow, Prop::ArcOpa, 0, 0)?;
+        b.style(arc_glow, Prop::ArcColor, stock::INDICATOR, ARC_GLOW)?;
+        b.style(arc_glow, Prop::ArcOpa, stock::INDICATOR, 115)?;
+        b.style(arc_glow, Prop::ArcWidth, stock::INDICATOR, 14)?;
+        b.style(arc_glow, Prop::ArcRounded, stock::INDICATOR, 1)?;
+        b.style(arc_glow, Prop::BgOpa, stock::KNOB, 0)?;
+
+        let arc_core = b.create(Class::Arc, view)?;
+        b.size(arc_core, 420, 420)?;
+        b.align(arc_core, Align::Center, 0, 0)?;
+        style_transparent(b, arc_core)?;
+        for p in [Prop::PadTop, Prop::PadBottom, Prop::PadLeft, Prop::PadRight] {
+            b.style(arc_core, p, stock::INDICATOR, 0)?;
+        }
+        b.angles(arc_core, 0, 258, 294)?;
+        b.style(arc_core, Prop::ArcOpa, 0, 0)?;
+        b.style(arc_core, Prop::ArcColor, stock::INDICATOR, ARC_CORE)?;
+        b.style(arc_core, Prop::ArcOpa, stock::INDICATOR, 255)?;
+        b.style(arc_core, Prop::ArcWidth, stock::INDICATOR, 6)?;
+        b.style(arc_core, Prop::ArcRounded, stock::INDICATOR, 1)?;
+        b.style(arc_core, Prop::BgOpa, stock::KNOB, 0)?;
+
+        // 3. Left unified dot-matrix arrow + winding route trail bitmap (104x236 at 76, 110)
+        let left_img = if let Ok(img) = b.image(view) {
+            let _ = b.align(img, Align::TopLeft, LEFT_X, LEFT_Y);
             Some(img)
         } else {
             None
         };
-        let trail_img = if let Ok(img) = b.image(view) {
-            let _ = b.align(img, Align::TopLeft, 76, 198);
-            Some(img)
-        } else {
-            None
-        };
 
-        // 3. Right column top: procedural Nothing dot-matrix hero distance ("250 M")
+        // 4. Right hero 6x9 dot-matrix distance bitmap ("250 M", 200x64 at 198, 134)
         let dist_img = if let Ok(img) = b.image(view) {
-            let _ = b.align(img, Align::TopLeft, 186, 122);
+            let _ = b.align(img, Align::TopLeft, DIST_X, DIST_Y);
             Some(img)
         } else {
             None
         };
 
-        // 4. Right column middle: crisp white 2-line turn instruction ("Turn right on\nHigh St.")
+        // 5. Right street instruction ("Turn right on\nHigh St." at 202, 208)
         let instr_lbl = b.create(Class::Label, view)?;
         b.size(instr_lbl, 212, 74)?;
-        b.align(instr_lbl, Align::TopLeft, 186, 184)?;
+        b.align(instr_lbl, Align::TopLeft, 202, 208)?;
         b.style(instr_lbl, Prop::TextAlign, 0, 1)?; // LEFT
         b.style(instr_lbl, Prop::TextFont, 0, FONT_INSTR as i32)?;
         b.style(instr_lbl, Prop::TextColor, 0, INK_WHITE)?;
-        b.style(instr_lbl, Prop::TextLineSpace, 0, 3)?;
+        b.style(instr_lbl, Prop::TextLineSpace, 0, 4)?;
         let _ = b.long_mode(instr_lbl, LongMode::Wrap);
 
-        // 5. Right column lower: "9 min · 1.4 km" (white ETA + orange-red remaining distance)
+        // 6. Right "9 min • 1.4 km" row at (202, 294) using a crisp round LVGL bullet circle
         let meta_row = b.create(Class::Obj, view)?;
-        b.size(meta_row, 220, 32)?;
-        b.align(meta_row, Align::TopLeft, 186, 268)?;
+        b.size(meta_row, 216, 32)?;
+        b.align(meta_row, Align::TopLeft, 202, 294)?;
         style_transparent(b, meta_row)?;
-        b.style(meta_row, Prop::PadColumn, 0, 7)?;
+        b.style(meta_row, Prop::PadColumn, 0, 8)?;
         b.flex(meta_row, Flow::Row, FlexAlign::Start, FlexAlign::Center, FlexAlign::Center)?;
 
         let eta_lbl = b.create(Class::Label, meta_row)?;
         b.style(eta_lbl, Prop::TextFont, 0, FONT_META as i32)?;
         b.style(eta_lbl, Prop::TextColor, 0, INK_WHITE)?;
 
-        let mid_dot = b.create(Class::Label, meta_row)?;
-        b.style(mid_dot, Prop::TextFont, 0, FONT_META as i32)?;
-        b.style(mid_dot, Prop::TextColor, 0, INK_MUTED)?;
-        b.text(mid_dot, "\u{00B7}")?;
+        let bullet = b.create(Class::Obj, meta_row)?;
+        b.size(bullet, 5, 5)?;
+        zero_box_padding(b, bullet)?;
+        b.style(bullet, Prop::Radius, 0, stock::CIRCLE)?;
+        b.style(bullet, Prop::BgColor, 0, INK_WHITE)?;
+        b.style(bullet, Prop::BgOpa, 0, 255)?;
+        b.style(bullet, Prop::BorderWidth, 0, 0)?;
+        b.flags(bullet, &[], &[Flag::Clickable, Flag::Scrollable])?;
 
         let rem_lbl = b.create(Class::Label, meta_row)?;
         b.style(rem_lbl, Prop::TextFont, 0, FONT_META as i32)?;
-        b.style(rem_lbl, Prop::TextColor, 0, ARC_ORANGE)?;
+        b.style(rem_lbl, Prop::TextColor, 0, META_ORANGE)?;
 
-        // 6. Bottom tactile Signal Red "■ STOP" pill (acts as Sync in standby, Stop when live)
-        let action_btn = b.create(Class::Btn, view)?;
-        b.size(action_btn, 180, 56)?;
-        b.align(action_btn, Align::TopMid, 0, 336)?;
-        b.style(action_btn, Prop::Radius, 0, 28)?;
-        b.style(action_btn, Prop::BgOpa, 0, 255)?;
-        b.style(action_btn, Prop::BorderWidth, 0, 0)?;
-        zero_box_padding(b, action_btn)?;
-        b.style(action_btn, Prop::PadColumn, 0, 10)?;
-        b.flex(action_btn, Flow::Row, FlexAlign::Center, FlexAlign::Center, FlexAlign::Center)?;
-        b.flags(action_btn, &[Flag::Clickable], &[Flag::Scrollable])?;
-        b.events(action_btn, &[Ev::Clicked])?;
+        // 7. Bottom red "■ STOP" stadium pill (176x60 at TopMid, y=348)
+        let stop_btn = b.create(Class::Btn, view)?;
+        b.size(stop_btn, 176, 60)?;
+        b.align(stop_btn, Align::TopMid, 2, 348)?;
+        b.style(stop_btn, Prop::Radius, 0, 30)?;
+        b.style(stop_btn, Prop::BgColor, 0, STOP_RED)?;
+        b.style(stop_btn, Prop::BgColor, stock::PRESSED, STOP_RED_PRESS)?;
+        b.style(stop_btn, Prop::BgOpa, 0, 255)?;
+        b.style(stop_btn, Prop::BorderWidth, 0, 0)?;
+        zero_box_padding(b, stop_btn)?;
+        b.style(stop_btn, Prop::PadColumn, 0, 10)?;
+        b.flex(stop_btn, Flow::Row, FlexAlign::Center, FlexAlign::Center, FlexAlign::Center)?;
+        b.flags(stop_btn, &[Flag::Clickable], &[Flag::Scrollable])?;
+        b.events(stop_btn, &[Ev::Clicked])?;
 
-        let stop_sq = b.create(Class::Obj, action_btn)?;
+        let stop_sq = b.create(Class::Obj, stop_btn)?;
         b.size(stop_sq, 14, 14)?;
+        zero_box_padding(b, stop_sq)?;
         b.style(stop_sq, Prop::Radius, 0, 2)?;
         b.style(stop_sq, Prop::BgColor, 0, INK_WHITE)?;
         b.style(stop_sq, Prop::BgOpa, 0, 255)?;
         b.style(stop_sq, Prop::BorderWidth, 0, 0)?;
         b.flags(stop_sq, &[], &[Flag::Clickable, Flag::Scrollable])?;
 
-        let action_lbl = b.create(Class::Label, action_btn)?;
-        b.style(action_lbl, Prop::TextFont, 0, FONT_META as i32)?;
-        b.style(action_lbl, Prop::TextColor, 0, INK_WHITE)?;
-        b.flags(action_lbl, &[], &[Flag::Clickable, Flag::Scrollable])?;
+        let stop_lbl = b.create(Class::Label, stop_btn)?;
+        b.style(stop_lbl, Prop::TextFont, 0, FONT_META as i32)?;
+        b.style(stop_lbl, Prop::TextColor, 0, INK_WHITE)?;
+        b.text(stop_lbl, "STOP")?;
+        b.flags(stop_lbl, &[], &[Flag::Clickable, Flag::Scrollable])?;
+
+        b.submit(lv)?;
 
         let mut ui = Ui {
-            arc,
-            arrow_img,
-            trail_img,
+            arc_glow,
+            arc_core,
+            left_img,
             dist_img,
             instr_lbl,
             eta_lbl,
             rem_lbl,
-            action_btn,
-            stop_sq,
-            action_lbl,
+            stop_btn,
         };
         apply_ui(b, lv, &mut ui, nav)?;
         Ok(ui)
     }
 
     fn apply_ui(b: &mut Batch, lv: &Lv, ui: &mut Ui, nav: &NavState) -> Result<(), LvError> {
-        let kind = nav.arrow_kind();
-        let arrow_px = render_arrow(kind, nav.live);
-        let trail_px = render_trail(kind, nav.live);
+        let left_px = render_left_column(nav.arrow_kind());
         let dist_px = render_dot_distance(nav.distance.as_str());
 
-        b.value(ui.arc, nav.progress.clamp(0, 100), true)?;
-        if let Some(img) = ui.arrow_img {
-            let _ = b.set_image(img, arrow_px, ARROW_W as u16, ARROW_H as u16);
-        }
-        if let Some(img) = ui.trail_img {
-            let _ = b.set_image(img, trail_px, TRAIL_W as u16, TRAIL_H as u16);
+        let v = nav.arc_pct.clamp(0, 100);
+        b.value(ui.arc_glow, v, false)?;
+        b.value(ui.arc_core, v, false)?;
+        if let Some(img) = ui.left_img {
+            let _ = b.set_image(img, left_px, LEFT_W as u16, LEFT_H as u16);
         }
         if let Some(img) = ui.dist_img {
             let _ = b.set_image(img, dist_px, DIST_W as u16, DIST_H as u16);
@@ -660,28 +684,12 @@ mod device {
         b.text(ui.eta_lbl, nav.eta.as_str())?;
         b.text(ui.rem_lbl, nav.rem.as_str())?;
 
-        if nav.live {
-            b.style(ui.action_btn, Prop::BgColor, 0, STOP_RED)?;
-            b.style(ui.action_btn, Prop::BgColor, stock::PRESSED, STOP_RED_PRESS)?;
-            b.flags(ui.stop_sq, &[], &[Flag::Hidden])?;
-            b.text(ui.action_lbl, "STOP")?;
-        } else {
-            b.style(ui.action_btn, Prop::BgColor, 0, PILL_SYNC)?;
-            b.style(ui.action_btn, Prop::BgColor, stock::PRESSED, PILL_SYNC_PRESS)?;
-            b.flags(ui.stop_sq, &[Flag::Hidden], &[])?;
-            b.text(ui.action_lbl, "SYNC")?;
-        }
-
         b.submit(lv)
     }
 
     fn update_widget(api: &Api, nav: &NavState) {
         let mut val = StrBuf::<40>::new();
-        if nav.live {
-            let _ = write!(val, "{} · {}", nav.distance.as_str(), nav.eta.as_str());
-        } else {
-            val.set("Open Google Maps");
-        }
+        let _ = write!(val, "{} · {}", nav.distance.as_str(), nav.eta.as_str());
         api.widget("Vector Nav", val.as_str());
     }
 
@@ -698,7 +706,7 @@ mod device {
             return -1;
         }
 
-        let mut nav = NavState::standby();
+        let mut nav = NavState::default_hero();
         let mut motor = Motor::new(api);
         let mut ui = match build_ui(&mut b, &lv, &nav) {
             Ok(u) => u,
@@ -747,14 +755,12 @@ mod device {
                         }
                     }
                     if changed {
-                        if nav.live {
-                            let pat = match nav.arrow_kind() {
-                                ArrowKind::Arrive => ALERT,
-                                ArrowKind::Right | ArrowKind::Left | ArrowKind::UTurn => DOUBLE,
-                                _ => TICK,
-                            };
-                            motor.play(pat);
-                        }
+                        let pat = match nav.arrow_kind() {
+                            ArrowKind::Arrive => ALERT,
+                            ArrowKind::Right | ArrowKind::Left | ArrowKind::UTurn => DOUBLE,
+                            _ => TICK,
+                        };
+                        motor.play(pat);
                         let _ = apply_ui(&mut b, &lv, &mut ui, &nav);
                         update_widget(api, &nav);
                         api.keep_screen_on(true);
@@ -762,19 +768,11 @@ mod device {
                         screen_kept = true;
                     }
                 }
-                LV if ev.y == CLICKED && ev.x == ui.action_btn.0 as i16 => {
+                LV if ev.y == CLICKED && ev.x == ui.stop_btn.0 as i16 => {
                     motor.play(TICK);
-                    if nav.live {
-                        let _ = api.send(br#"{"t":"nav_stop"}"#);
-                        nav = NavState::standby();
-                        let _ = apply_ui(&mut b, &lv, &mut ui, &nav);
-                        update_widget(api, &nav);
-                    } else {
-                        let _ = api.send(br#"{"t":"nav_sync"}"#);
-                    }
-                    api.keep_screen_on(true);
-                    awake_until = api.now().wrapping_add(AWAKE_MS);
-                    screen_kept = true;
+                    let _ = api.send(br#"{"t":"nav_stop"}"#);
+                    motor.off();
+                    return 0;
                 }
                 _ => {}
             }

@@ -53,6 +53,9 @@ object NavNotificationParser {
             ?: ETA_REGEX.find(cleanText)?.groupValues?.getOrNull(1)
             ?: "--"
 
+        val remainingDist = DISTANCE_REGEX.find(cleanSub)?.groupValues?.getOrNull(1)?.lowercase()?.trim()
+            ?: distance.lowercase()
+
         val streetCandidate = cleanText.ifEmpty { cleanTitle }
             .replace(DISTANCE_REGEX, "")
             .replace("·", " ")
@@ -66,6 +69,7 @@ object NavNotificationParser {
             instruction = streetCandidate.take(48),
             distanceLabel = distance.take(12),
             etaLabel = eta.take(12),
+            remainingDistanceLabel = remainingDist.take(12),
             sourceApp = "Google Maps",
             updatedEpochMs = nowEpochMs,
         )
@@ -89,9 +93,10 @@ object NavNotificationParser {
         val m = escapeJson(state.maneuver.shortCode)
         val d = escapeJson(state.distanceLabel.take(12))
         val e = escapeJson(state.etaLabel.take(10))
+        val r = escapeJson(state.remainingDistanceLabel.take(10))
         var instr = state.instruction.take(40)
         while (true) {
-            val json = """{"t":"nav","m":"$m","d":"$d","e":"$e","i":"${escapeJson(instr)}"}"""
+            val json = """{"t":"nav","m":"$m","d":"$d","e":"$e","r":"$r","i":"${escapeJson(instr)}"}"""
             val bytes = json.toByteArray(Charsets.UTF_8)
             if (bytes.size <= MAX_WATCH_FRAME_BYTES || instr.isEmpty()) {
                 return bytes

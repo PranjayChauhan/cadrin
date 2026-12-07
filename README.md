@@ -50,7 +50,7 @@ All 12 `.wp2app` binaries are pre-bundled in [`app/src/main/assets/watch-apps/`]
 | :---: | :--- | :---: | :--- |
 | <img src="docs/assets/icons/whatsapp.png" width="44" alt="WhatsApp" /> | **WhatsApp** | `108 KB` | Notification-based live inbox (up to 5 threads), RAM-only Android `RemoteInput` quick replies, 1-tap `Sync`, and toggleable Link QR view. |
 | <img src="docs/assets/icons/telegram.png" width="44" alt="Telegram" /> | **Telegram** | `108 KB` | Dedicated Telegram notification inbox with `RemoteInput` quick replies, active notification scraping on sync, and toggleable Link QR view. |
-| <img src="docs/assets/icons/vector-nav.png" width="44" alt="Vector Nav" /> | **Vector Nav** | `88 KB` | Minimalist turn-by-turn Google Maps maneuvers mirrored onto the 466 px OLED bezel with 64×64 dot-matrix turn arrows. |
+| <img src="docs/assets/icons/vector-nav.png" width="44" alt="Vector Nav" /> | **Vector Nav** | `116 KB` | Nothing Watch OS turn-by-turn Google Maps maneuvers with `r=207` glowing orange-red arc, 17 perimeter dots, 2-column glowing arrow, 6×9 dot-matrix distance, hairpin route trail, and `■ STOP` pill. |
 | <img src="docs/assets/icons/flash-vault.png" width="44" alt="Flash Vault" /> | **Flash Vault** | `43 KB` | Live Storage Service v1 App NAND inspector with exact MB used/free math, 2×8 slot occupancy grid, and hardware partition breakdown. |
 | <img src="docs/assets/icons/atmos-dial.png" width="44" alt="SkyCast" /> | **SkyCast** | `65 KB` | Live Open-Meteo wrist weather with dot-matrix weather glyphs, hourly rain risk, and temperature range. |
 

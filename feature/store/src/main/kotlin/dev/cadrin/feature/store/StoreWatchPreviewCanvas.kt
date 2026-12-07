@@ -9,9 +9,12 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -24,8 +27,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import dev.cadrin.core.design.theme.CadrinTheme
 import dev.cadrin.core.model.MediaDeckState
 import dev.cadrin.core.model.NavManeuver
@@ -129,10 +138,9 @@ fun StoreWatchPreviewCanvas(
                     center = center,
                     unit = unit,
                     maneuver = if (navState.active) navState.maneuver else NavManeuver.RIGHT,
+                    distanceText = if (navState.active) navState.distanceLabel else "250 M",
+                    compact = compact,
                     phase = phase,
-                    ink = colors.bezelScreenInk,
-                    recessed = colors.bezelScreenRecessed,
-                    signal = colors.bezelScreenSignal,
                 )
 
                 WatchPreviewKind.WHATSAPP -> drawQuickReplyPreview(
@@ -281,29 +289,63 @@ fun StoreWatchPreviewCanvas(
                     )
                 }
 
-                WatchPreviewKind.TURN_BY_TURN -> Column(
-                    horizontalAlignment = Alignment.Start,
-                    verticalArrangement = Arrangement.spacedBy(spacing.xxs),
-                    modifier = Modifier.padding(start = spacing.xxl + spacing.md, end = spacing.lg, bottom = spacing.lg),
+                WatchPreviewKind.TURN_BY_TURN -> BoxWithConstraints(
+                    modifier = Modifier.fillMaxSize(),
                 ) {
+                    val side = minOf(maxWidth, maxHeight)
+                    val density = LocalDensity.current
+                    fun px(coord: Float) = side * (coord / 466f)
+                    fun spPx(coord: Float) = with(density) { (side * (coord / 466f)).toSp() }
+
+                    val instrText = if (navState.active) navState.instruction else "Turn right on\nHigh St."
+                    val etaText = if (navState.active) navState.etaLabel else "9 min"
+                    val remText = if (navState.active) navState.remainingDistanceLabel else "1.4 km"
+
                     Text(
-                        text = if (navState.active) navState.distanceLabel else "250 M",
-                        style = typography.displaySection,
-                        color = colors.bezelScreenInk,
-                        maxLines = 1,
-                    )
-                    Text(
-                        text = if (navState.active) navState.instruction else "Turn right on High St.",
-                        style = typography.bodyCompact,
-                        color = colors.bezelScreenInk,
+                        text = instrText,
+                        style = TextStyle(
+                            fontSize = spPx(26f),
+                            lineHeight = spPx(33f),
+                            fontWeight = FontWeight.Medium,
+                            color = Color.White,
+                            textAlign = TextAlign.Start,
+                        ),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .offset(x = px(202f), y = px(206f))
+                            .width(px(212f)),
                     )
+
                     Text(
-                        text = if (navState.active) "${navState.etaLabel} · ${navState.distanceLabel}" else "9 min · 1.4 km",
-                        style = typography.labelEngraved,
-                        color = Color(0xFFFF4420),
+                        text = buildAnnotatedString {
+                            withStyle(SpanStyle(color = Color.White)) {
+                                append("$etaText \u2022 ")
+                            }
+                            withStyle(SpanStyle(color = Color(0xFFFF5233))) {
+                                append(remText)
+                            }
+                        },
+                        style = TextStyle(
+                            fontSize = spPx(22f),
+                            lineHeight = spPx(26f),
+                            fontWeight = FontWeight.Medium,
+                        ),
                         maxLines = 1,
+                        modifier = Modifier.offset(x = px(202f), y = px(290f)),
+                    )
+
+                    Text(
+                        text = "STOP",
+                        style = TextStyle(
+                            fontSize = spPx(22f),
+                            lineHeight = spPx(24f),
+                            fontWeight = FontWeight.Medium,
+                            letterSpacing = spPx(0.7f),
+                            color = Color.White,
+                        ),
+                        maxLines = 1,
+                        modifier = Modifier.offset(x = px(211f), y = px(364f)),
                     )
                 }
 
@@ -444,90 +486,259 @@ fun StoreWatchPreviewCanvas(
     }
 }
 
+private val TURN_RIGHT_ARROW_PTS: List<Pair<Int, Int>> = listOf(
+    100 to 198, 108 to 198,
+    100 to 190, 108 to 190,
+    100 to 182, 108 to 182,
+    100 to 174, 108 to 174,
+    100 to 166, 108 to 166,
+    100 to 158, 108 to 158,
+    101 to 150, 109 to 151,
+    105 to 143, 113 to 147,
+    112 to 139, 119 to 146,
+    120 to 138, 127 to 146,
+    128 to 138, 135 to 146,
+    136 to 138, 143 to 146,
+    144 to 138, 151 to 146,
+    152 to 138,
+    146 to 117, 153 to 124, 160 to 131, 167 to 138, 173 to 142,
+    167 to 147, 160 to 154, 153 to 161, 146 to 168,
+)
+
+private val TURN_STRAIGHT_ARROW_PTS: List<Pair<Int, Int>> = listOf(
+    132 to 198, 140 to 198,
+    132 to 190, 140 to 190,
+    132 to 182, 140 to 182,
+    132 to 174, 140 to 174,
+    132 to 166, 140 to 166,
+    132 to 158, 140 to 158,
+    132 to 150, 140 to 150,
+    132 to 142, 140 to 142,
+    132 to 134, 140 to 134,
+    111 to 145, 118 to 138, 125 to 131, 132 to 124, 136 to 118,
+    141 to 124, 148 to 131, 155 to 138, 162 to 145,
+)
+
+private val TURN_UTURN_ARROW_PTS: List<Pair<Int, Int>> = listOf(
+    152 to 198, 160 to 198,
+    152 to 190, 160 to 190,
+    152 to 182, 160 to 182,
+    152 to 174, 160 to 174,
+    152 to 166, 160 to 166,
+    152 to 158, 160 to 158,
+    151 to 149, 158 to 147,
+    146 to 141, 153 to 137,
+    138 to 136, 138 to 128,
+    129 to 136, 129 to 128,
+    120 to 138, 117 to 130,
+    113 to 146, 106 to 141,
+    110 to 155, 102 to 155,
+    106 to 165, 95 to 154, 117 to 154, 106 to 162,
+)
+
+private val TURN_TRAIL_GRAY_PTS: List<Pair<Int, Int>> = listOf(
+    106 to 212, 109 to 221, 114 to 229, 121 to 236, 129 to 243, 136 to 250, 141 to 259,
+    142 to 282, 139 to 291, 135 to 300, 130 to 309, 124 to 317, 118 to 325, 111 to 332, 104 to 339,
+    133 to 272, 123 to 274, 113 to 276, 103 to 278, 93 to 280, 84 to 284,
+    83 to 291, 90 to 296, 99 to 299, 108 to 303, 115 to 309, 120 to 315,
+)
+
+private fun navGlyph6x9(ch: Char): Pair<IntArray, Int> = when (ch.uppercaseChar()) {
+    '0' -> intArrayOf(0b011110, 0b100001, 0b100001, 0b100001, 0b100001, 0b100001, 0b100001, 0b100001, 0b011110) to 6
+    '1' -> intArrayOf(0b000100, 0b001100, 0b010100, 0b000100, 0b000100, 0b000100, 0b000100, 0b000100, 0b011110) to 6
+    '2' -> intArrayOf(0b011110, 0b100001, 0b000001, 0b000001, 0b000110, 0b001000, 0b010000, 0b100000, 0b111111) to 6
+    '3' -> intArrayOf(0b011110, 0b100001, 0b000001, 0b000001, 0b001110, 0b000001, 0b000001, 0b100001, 0b011110) to 6
+    '4' -> intArrayOf(0b000010, 0b000110, 0b001010, 0b010010, 0b100010, 0b111111, 0b000010, 0b000010, 0b000010) to 6
+    '5' -> intArrayOf(0b111111, 0b100000, 0b100000, 0b111110, 0b000001, 0b000001, 0b000001, 0b100001, 0b011110) to 6
+    '6' -> intArrayOf(0b001110, 0b010000, 0b100000, 0b111110, 0b100001, 0b100001, 0b100001, 0b100001, 0b011110) to 6
+    '7' -> intArrayOf(0b111111, 0b000001, 0b000010, 0b000100, 0b001000, 0b010000, 0b010000, 0b010000, 0b010000) to 6
+    '8' -> intArrayOf(0b011110, 0b100001, 0b100001, 0b100001, 0b011110, 0b100001, 0b100001, 0b100001, 0b011110) to 6
+    '9' -> intArrayOf(0b011110, 0b100001, 0b100001, 0b100001, 0b011111, 0b000001, 0b000010, 0b000100, 0b011100) to 6
+    'M' -> intArrayOf(0b100001, 0b110011, 0b101101, 0b101101, 0b100001, 0b100001, 0b100001, 0b100001, 0b100001) to 6
+    'K' -> intArrayOf(0b100001, 0b100010, 0b100100, 0b101000, 0b110000, 0b101000, 0b100100, 0b100010, 0b100001) to 6
+    'F' -> intArrayOf(0b111111, 0b100000, 0b100000, 0b100000, 0b111110, 0b100000, 0b100000, 0b100000, 0b100000) to 6
+    'T' -> intArrayOf(0b111111, 0b001100, 0b001100, 0b001100, 0b001100, 0b001100, 0b001100, 0b001100, 0b001100) to 6
+    'I' -> intArrayOf(0b011110, 0b001100, 0b001100, 0b001100, 0b001100, 0b001100, 0b001100, 0b001100, 0b011110) to 6
+    'N' -> intArrayOf(0b100001, 0b110001, 0b101001, 0b101001, 0b100101, 0b100101, 0b100011, 0b100001, 0b100001) to 6
+    'O' -> intArrayOf(0b011110, 0b100001, 0b100001, 0b100001, 0b100001, 0b100001, 0b100001, 0b100001, 0b011110) to 6
+    'W' -> intArrayOf(0b100001, 0b100001, 0b100001, 0b100001, 0b100001, 0b101101, 0b101101, 0b110011, 0b100001) to 6
+    'Y' -> intArrayOf(0b100001, 0b100001, 0b010010, 0b001100, 0b001100, 0b001100, 0b001100, 0b001100, 0b001100) to 6
+    'D' -> intArrayOf(0b111110, 0b100001, 0b100001, 0b100001, 0b100001, 0b100001, 0b100001, 0b100001, 0b111110) to 6
+    '.' -> intArrayOf(0, 0, 0, 0, 0, 0, 0, 0b011000, 0b011000) to 3
+    '-' -> intArrayOf(0, 0, 0, 0, 0b011110, 0, 0, 0, 0) to 5
+    else -> intArrayOf(0, 0, 0, 0, 0, 0, 0, 0, 0) to 3
+}
+
 private fun DrawScope.drawTurnByTurnPreview(
     center: Offset,
     unit: Float,
     maneuver: NavManeuver,
+    distanceText: String,
+    compact: Boolean,
     phase: Float,
-    ink: Color,
-    recessed: Color,
-    signal: Color,
 ) {
-    val orangeRed = Color(0xFFFF4420)
-    val arcR = 208f * unit
+    fun pt(gx: Float, gy: Float) = Offset(center.x + (gx - 233f) * unit, center.y + (gy - 233f) * unit)
+
+    val arcGlow = Color(0xFF8A1806)
+    val arcCore = Color(0xFFFF4A20)
+    val arcR = 207f * unit
     val arcTopLeft = Offset(center.x - arcR, center.y - arcR)
     val arcSize = Size(arcR * 2f, arcR * 2f)
 
-    // Subtle background bezel track (top clock gap kept clear)
+    // 1. 17 discrete round gray perimeter dots along upper-left curve (195.5..241.0 deg, zero solid gray arc)
+    for (i in 0 until 17) {
+        val deg = 195.5 + i * ((241.0 - 195.5) / 16.0)
+        val rad = deg * PI / 180.0
+        val dotCenter = Offset(
+            center.x + cos(rad).toFloat() * arcR,
+            center.y + sin(rad).toFloat() * arcR,
+        )
+        drawCircle(
+            color = Color(0xFF7C7E80),
+            radius = 2.6f * unit,
+            center = dotCenter,
+        )
+    }
+
+    // 2. Luminous 258-deg orange-red outer arc (294 deg -> 192 deg, r=207)
     drawArc(
-        color = Color(0xFF393939),
-        startAngle = 305f,
-        sweepAngle = 290f,
+        color = arcGlow.copy(alpha = 0.48f),
+        startAngle = 294f,
+        sweepAngle = 258f,
         useCenter = false,
         topLeft = arcTopLeft,
         size = arcSize,
-        style = Stroke(width = 5f * unit, cap = StrokeCap.Round),
+        style = Stroke(width = 14f * unit, cap = StrokeCap.Round),
     )
-    // Glowing orange-red progress arc
     drawArc(
-        color = orangeRed,
-        startAngle = 305f,
-        sweepAngle = 228f,
+        color = arcCore,
+        startAngle = 294f,
+        sweepAngle = 258f,
         useCenter = false,
         topLeft = arcTopLeft,
         size = arcSize,
-        style = Stroke(width = 7f * unit, cap = StrokeCap.Round),
+        style = Stroke(width = 6f * unit, cap = StrokeCap.Round),
     )
 
-    // Left column glowing dot-matrix turn arrow
-    val ax = center.x - 108f * unit
-    val ay = center.y - 68f * unit
-    val dotR = 3.2f * unit
-    val arrowPts = when (maneuver) {
-        NavManeuver.LEFT, NavManeuver.SLIGHT_LEFT -> listOf(
-            0f to 36f, 0f to 24f, 0f to 12f, 0f to 0f,
-            -12f to -4f, -24f to -4f, -36f to -4f,
-            -24f to -16f, -24f to 8f,
-        )
-        else -> listOf(
-            -16f to 36f, -16f to 24f, -16f to 12f, -16f to 0f,
-            -4f to -4f, 8f to -4f, 20f to -4f,
-            8f to -16f, 8f to 8f,
-        )
-    }
-    arrowPts.forEach { (dx, dy) ->
-        drawCircle(color = orangeRed.copy(alpha = 0.32f), radius = dotR * 1.9f, center = Offset(ax + dx * unit, ay + dy * unit))
-        drawCircle(color = orangeRed, radius = dotR, center = Offset(ax + dx * unit, ay + dy * unit))
-    }
-
-    // Winding dotted route trail with live glowing orange node
-    val trailPts = listOf(
-        -12f to 18f, -4f to 28f, 4f to 40f, -8f to 52f, -22f to 62f,
-        -10f to 74f, 4f to 84f, -8f to 96f,
-    )
-    val pulse = 0.72f + 0.28f * sin(phase * 2f * PI).toFloat()
-    trailPts.forEachIndexed { idx, (dx, dy) ->
-        val p = Offset(ax + dx * unit, ay + (34f + dy) * unit)
-        if (idx == 2) {
-            drawCircle(color = orangeRed.copy(alpha = 0.4f * pulse), radius = 8f * unit, center = p)
-            drawCircle(color = orangeRed, radius = 4f * unit, center = p)
-        } else {
-            drawCircle(color = Color(0xFF6E6E6E), radius = 2.2f * unit, center = p)
+    // Top CMF Watch system clock ("07:10") + battery indicator inside the top bezel gap
+    if (!compact) {
+        val clockDigits = "07:10"
+        var cx = 191f
+        val cy = 36f
+        val cp = 2.5f
+        for (ch in clockDigits) {
+            if (ch == ':') {
+                drawCircle(color = Color.White, radius = 1.15f * unit, center = pt(cx + 1.5f, cy + 5f))
+                drawCircle(color = Color.White, radius = 1.15f * unit, center = pt(cx + 1.5f, cy + 13f))
+                cx += 6.5f
+                continue
+            }
+            val (rows, cols) = navGlyph6x9(ch)
+            for (rIdx in rows.indices) {
+                val bits = rows[rIdx]
+                for (cIdx in 0 until cols) {
+                    if ((bits and (1 shl (5 - cIdx))) != 0) {
+                        drawCircle(
+                            color = Color.White,
+                            radius = 1.0f * unit,
+                            center = pt(cx + cIdx * cp, cy + rIdx * 2.2f),
+                        )
+                    }
+                }
+            }
+            cx += cols * cp + 3.2f
         }
+        drawRoundRect(
+            color = Color(0xFF8C8E94),
+            topLeft = pt(274f, 34f),
+            size = Size(4f * unit, 2f * unit),
+            cornerRadius = CornerRadius(1f * unit, 1f * unit),
+        )
+        drawRoundRect(
+            color = Color(0xFF8C8E94),
+            topLeft = pt(270f, 36f),
+            size = Size(12f * unit, 19f * unit),
+            cornerRadius = CornerRadius(2.5f * unit, 2.5f * unit),
+            style = Stroke(width = 1.6f * unit),
+        )
+        drawRoundRect(
+            color = Color(0xFF8C8E94).copy(alpha = 0.65f),
+            topLeft = pt(272.5f, 41f),
+            size = Size(7f * unit, 11.5f * unit),
+            cornerRadius = CornerRadius(1.2f * unit, 1.2f * unit),
+        )
     }
 
-    // Bottom Signal Red STOP pill
+    // 3. Exact 2-column glowing orange-red turn arrow with hollow '>' chevron head
+    val arrowHalo = Color(0xFFE83812)
+    val arrowCore = Color(0xFFFF9854)
+    val isLeft = maneuver == NavManeuver.LEFT || maneuver == NavManeuver.SLIGHT_LEFT
+    val arrowPts = when (maneuver) {
+        NavManeuver.STRAIGHT -> TURN_STRAIGHT_ARROW_PTS
+        NavManeuver.UTURN, NavManeuver.ROUNDABOUT -> TURN_UTURN_ARROW_PTS
+        else -> TURN_RIGHT_ARROW_PTS
+    }
+    for ((rawX, rawY) in arrowPts) {
+        val gx = if (isLeft) (272 - rawX).toFloat() else rawX.toFloat()
+        val p = pt(gx, rawY.toFloat())
+        drawCircle(color = arrowHalo.copy(alpha = 0.36f), radius = 5.2f * unit, center = p)
+        drawCircle(color = arrowCore, radius = 2.35f * unit, center = p)
+    }
+
+    // 4. Exact 27-dot winding hairpin route trail + glowing live orange-red location node
+    val pulse = 0.78f + 0.22f * sin(phase * 2f * PI).toFloat()
+    for ((tx, ty) in TURN_TRAIL_GRAY_PTS) {
+        val gx = if (isLeft) (256 - tx).toFloat() else tx.toFloat()
+        drawCircle(
+            color = Color(0xFF989CA4),
+            radius = 1.85f * unit,
+            center = pt(gx, ty.toFloat()),
+        )
+    }
+    val nodePos = pt(if (isLeft) (256 - 144).toFloat() else 144f, 271f)
+    drawCircle(color = Color(0xFFFF4818).copy(alpha = 0.44f * pulse), radius = 8.8f * unit, center = nodePos)
+    drawCircle(color = Color(0xFFFF6830), radius = 4.6f * unit, center = nodePos)
+    drawCircle(color = Color(0xFFFFD096), radius = 2.6f * unit, center = nodePos)
+
+    // 5. Plump 6x9 glowing white dot-matrix hero distance ("250 M", open oval '0' without slash)
+    val nonSpaceCount = distanceText.count { it != ' ' }
+    val pitch = if (nonSpaceCount <= 4) 6f else 5f
+    val y0 = if (nonSpaceCount <= 4) 142f else 146f
+    val dotCoreR = (if (nonSpaceCount <= 4) 2.25f else 1.95f) * unit
+    val dotGlowR = (if (nonSpaceCount <= 4) 3.8f else 3.2f) * unit
+    var gxCursor = 204f
+    for (ch in distanceText.take(7)) {
+        if (ch == ' ') {
+            gxCursor += if (pitch == 6f) 16f else 11f
+            continue
+        }
+        val (rows, cols) = navGlyph6x9(ch)
+        for (rIdx in rows.indices) {
+            val bits = rows[rIdx]
+            for (cIdx in 0 until cols) {
+                if ((bits and (1 shl (5 - cIdx))) != 0) {
+                    val dp = pt(gxCursor + cIdx * pitch, y0 + rIdx * pitch)
+                    drawCircle(color = Color(0xFFB8BCC4).copy(alpha = 0.34f), radius = dotGlowR, center = dp)
+                    drawCircle(color = Color.White, radius = dotCoreR, center = dp)
+                }
+            }
+        }
+        gxCursor += cols * pitch + pitch
+        if (gxCursor + 4f * pitch >= 398f) break
+    }
+
+    // 6. Bottom red "■ STOP" stadium pill (x=147..323, y=348..408)
     drawRoundRect(
-        color = Color(0xFFD71921),
-        topLeft = Offset(center.x - 74f * unit, center.y + 114f * unit),
-        size = Size(148f * unit, 44f * unit),
-        cornerRadius = CornerRadius(22f * unit, 22f * unit),
+        color = Color(0xFFD2241C),
+        topLeft = pt(147f, 348f),
+        size = Size(176f * unit, 60f * unit),
+        cornerRadius = CornerRadius(30f * unit, 30f * unit),
     )
     drawRoundRect(
-        color = ink,
-        topLeft = Offset(center.x - 36f * unit, center.y + 130f * unit),
-        size = Size(12f * unit, 12f * unit),
-        cornerRadius = CornerRadius(2f * unit, 2f * unit),
+        color = Color.White,
+        topLeft = pt(186f, 371f),
+        size = Size(14f * unit, 14f * unit),
+        cornerRadius = CornerRadius(2.2f * unit, 2.2f * unit),
     )
 }
 

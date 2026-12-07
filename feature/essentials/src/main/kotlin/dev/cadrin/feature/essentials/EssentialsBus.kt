@@ -271,9 +271,10 @@ class EssentialsBus @Inject constructor(
             NavTurnState(
                 active = true,
                 maneuver = NavManeuver.RIGHT,
-                instruction = "Turn right onto Market St",
-                distanceLabel = "240 M",
-                etaLabel = "8 min",
+                instruction = "Turn right on High St.",
+                distanceLabel = "250 M",
+                etaLabel = "9 min",
+                remainingDistanceLabel = "1.4 km",
                 sourceApp = "Maps Preview",
                 updatedEpochMs = System.currentTimeMillis(),
             ),
